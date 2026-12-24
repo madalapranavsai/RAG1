@@ -150,6 +150,7 @@ export interface EvalMetricSummary {
   avg_answer_relevance: number;
   avg_context_relevance: number;
   avg_fact_recall: number;
+  avg_retrieval_recall?: number;
   crag_accuracy: number;
   avg_latency_ms: number;
 }

@@ -259,6 +259,8 @@ export const Evals: React.FC = () => {
         </div>
         <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded bg-white border border-[#e5e3dc] text-[#1c1917] num-tabular">
           {results.length} Verified Samples
+          {report?.suite ? ` · ${report.suite.toUpperCase()}` : ''}
+          {report?.mode ? ` (${report.mode.toUpperCase()})` : ''}
         </span>
       </div>
 
@@ -381,7 +383,14 @@ export const Evals: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className="font-mono font-semibold text-[#1c1917]">{tc.id}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-semibold text-[#1c1917]">{tc.id}</span>
+                      {tc.suite && (
+                        <span className="font-mono text-[9px] uppercase text-[#78716c]">
+                          [{tc.suite}]
+                        </span>
+                      )}
+                    </div>
                     <span className="stamp-badge font-mono text-[9px] uppercase">
                       {tc.category}
                     </span>
@@ -408,13 +417,23 @@ export const Evals: React.FC = () => {
             <>
               <div className="border-b border-[#e5e3dc] pb-4 flex items-center justify-between">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-xs font-semibold text-[#1c1917]">
                       {selectedCase.id}
                     </span>
+                    {selectedCase.suite && (
+                      <span className="stamp-badge font-mono text-[10px] uppercase">
+                        SUITE: {selectedCase.suite}
+                      </span>
+                    )}
                     <span className="stamp-badge font-mono text-[10px] uppercase">
                       {selectedCase.category}
                     </span>
+                    {selectedCase.difficulty && (
+                      <span className="font-mono text-[10px] uppercase text-[#78716c]">
+                        {selectedCase.difficulty}
+                      </span>
+                    )}
                   </div>
                   <h3 className="font-editorial text-base font-semibold text-[#1c1917] mt-1">
                     {selectedCase.question}

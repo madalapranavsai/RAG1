@@ -30,9 +30,7 @@ from app.graphs.rag_graph import (
     generate_node,
 )
 from app.services.evaluator import (
-    evaluate_faithfulness,
-    evaluate_answer_relevance,
-    evaluate_context_relevance,
+    evaluate_rag_triad,
     evaluate_fact_recall,
 )
 
@@ -294,11 +292,14 @@ async def evaluate_single_sample(
     answer = state.get("response_text", "")
     latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
-    # 5. Strict LLM-as-a-Judge RAG Triad Evaluations (evaluated on ACTUALLY RETRIEVED context)
+    # 5. Strict LLM-as-a-Judge RAG Triad Evaluation (1 combined structured call)
     eval_context = used_contexts if used_contexts else gold_docs
-    faithfulness_res = await evaluate_faithfulness(question, eval_context, answer)
-    relevance_res = await evaluate_answer_relevance(question, ground_truth, answer)
-    context_rel_res = await evaluate_context_relevance(question, used_contexts)
+    triad = await evaluate_rag_triad(question, eval_context, ground_truth, answer)
+    faithfulness_res = triad["faithfulness"]
+    relevance_res = triad["answer_relevance"]
+    context_rel_res = triad["context_relevance"]
+    if not used_contexts:
+        context_rel_res = {"score": 0.0, "reasoning": "No context passages retained.", "error": None}
     fact_recall = evaluate_fact_recall(key_facts, answer)
 
     judge_errors = [
@@ -345,6 +346,31 @@ async def evaluate_single_sample(
     }
 
 
+def _stratified_sample(dataset: List[Dict[str, Any]], sample_size: int) -> List[Dict[str, Any]]:
+    """Selects cases round-robin across suites so partial runs cover every domain."""
+    if sample_size >= len(dataset):
+        return dataset
+
+    buckets: Dict[str, List[Dict[str, Any]]] = {}
+    for item in dataset:
+        key = str(item.get("suite", "core"))
+        buckets.setdefault(key, []).append(item)
+
+    selected: List[Dict[str, Any]] = []
+    suite_keys = list(buckets.keys())
+    idx = 0
+    while len(selected) < sample_size:
+        added_any = False
+        for key in suite_keys:
+            if idx < len(buckets[key]) and len(selected) < sample_size:
+                selected.append(buckets[key][idx])
+                added_any = True
+        if not added_any:
+            break
+        idx += 1
+    return selected
+
+
 async def run_evaluation(
     dataset_path: Optional[Path] = None,
     sample_size: Optional[int] = None,
@@ -367,23 +393,36 @@ async def run_evaluation(
     if corpus is not None:
         print(f"Indexed {len(corpus.chunks)} real chunks across {len(full_dataset)} benchmark cases + hard distractors (chunk_size={settings.CHUNK_SIZE}, reranker={settings.ENABLE_RERANKER}).")
 
-    data = full_dataset[:sample_size] if (sample_size and sample_size < len(full_dataset)) else full_dataset
+    data = _stratified_sample(full_dataset, sample_size) if (sample_size and sample_size < len(full_dataset)) else full_dataset
     print(f"Running evaluation on {len(data)} golden benchmark cases...\n")
 
     results: List[Dict[str, Any]] = []
+    daily_quota_hit = False
     for idx, item in enumerate(data, 1):
+        if daily_quota_hit:
+            break
         print(f"[{idx}/{len(data)}] Evaluating '{item.get('id')}' ({item.get('category')})...", end="", flush=True)
         sample_eval = None
         for attempt in range(3):
             try:
                 sample_eval = await evaluate_single_sample(item, corpus=corpus)
+                if any("PerDay" in str(e) for e in sample_eval.get("judge_errors", [])):
+                    daily_quota_hit = True
                 break
             except Exception as e:
                 err_str = str(e)
+                if "PerDay" in err_str:
+                    print(" [Daily free-tier quota reached — stopping cleanly]")
+                    daily_quota_hit = True
+                    break
                 if ("429" in err_str or "RESOURCE_EXHAUSTED" in err_str) and attempt < 2:
                     delay_match = re.search(r"retryDelay': '(\d+)s'", err_str) or re.search(r"retry in ([\d\.]+)s", err_str)
                     wait_sec = float(delay_match.group(1)) if delay_match else (12 * (attempt + 1))
-                    print(f" [Quota limit, waiting {int(wait_sec)+1}s...]", end="", flush=True)
+                    if wait_sec > 65:
+                        print(f" [Long quota wait ({int(wait_sec)}s) — stopping cleanly]")
+                        daily_quota_hit = True
+                        break
+                    print(f" [RPM limit, waiting {int(wait_sec)+1}s...]", end="", flush=True)
                     await asyncio.sleep(wait_sec + 1.5)
                 else:
                     print(f" FAILED! {e}")
@@ -398,7 +437,8 @@ async def run_evaluation(
                 f" Done! Faithfulness: {f_str} | Relevance: {r_str} | Recall@k: {s['retrieval_recall']:.2f} | Latency: {sample_eval['latency_ms']}ms"
             )
 
-        await asyncio.sleep(2.0)
+        if not daily_quota_hit:
+            await asyncio.sleep(2.0)
 
     total = len(results)
     if total == 0:
@@ -416,12 +456,30 @@ async def run_evaluation(
 
     composite_score = (avg_faithfulness + avg_relevance + avg_context_rel) / 3.0
 
+    # Compute per-suite summary breakdown
+    suite_breakdown: Dict[str, Dict[str, Any]] = {}
+    for r in results:
+        sk = str(r.get("suite", "core"))
+        suite_breakdown.setdefault(sk, {"items": []})["items"].append(r)
+    suite_summary: Dict[str, Dict[str, Any]] = {}
+    for sk, entry in suite_breakdown.items():
+        items = entry["items"]
+        suite_summary[sk] = {
+            "count": len(items),
+            "avg_faithfulness": round(_mean_valid([i["scores"]["faithfulness"] for i in items]), 3),
+            "avg_answer_relevance": round(_mean_valid([i["scores"]["answer_relevance"] for i in items]), 3),
+            "avg_context_relevance": round(_mean_valid([i["scores"]["context_relevance"] for i in items]), 3),
+            "avg_retrieval_recall": round(_mean_valid([i["scores"]["retrieval_recall"] for i in items]), 3),
+            "crag_accuracy": round(sum(1 for i in items if i["crag_correct"]) / len(items), 3),
+        }
+
     # Normalize None scores to 0.0 only in UI-facing display? Keep exact values + error count
     report = {
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
         "suite": suite if dataset_path is None else dataset_path.stem,
         "mode": mode,
         "sample_count": total,
+        "corpus_chunks": len(corpus.chunks) if corpus is not None else 0,
         "judge_error_count": judge_error_count,
         "fail_under_threshold": fail_under,
         "passed": composite_score >= fail_under and judge_error_count == 0,
@@ -435,6 +493,7 @@ async def run_evaluation(
             "crag_accuracy": round(crag_accuracy, 3),
             "avg_latency_ms": round(avg_latency, 1),
         },
+        "suite_breakdown": suite_summary,
         "results": results,
     }
 
@@ -478,8 +537,12 @@ def main():
     parser.add_argument("--sample-size", type=int, default=None, help="Limit number of test samples to run")
     parser.add_argument("--fail-under", type=float, default=0.75, help="Composite metric threshold to pass CI")
     parser.add_argument("--mode", choices=["e2e", "oracle"], default="e2e", help="e2e tests real hybrid retrieval + reranking; oracle injects gold context")
+    parser.add_argument("--model", type=str, default=None, help="Override GEMINI_MODEL for this evaluation run")
     parser.add_argument("--list-suites", action="store_true", help="Print available benchmark suites and exit")
     args = parser.parse_args()
+
+    if args.model:
+        settings.GEMINI_MODEL = args.model
 
     if args.list_suites:
         for s in list_datasets():

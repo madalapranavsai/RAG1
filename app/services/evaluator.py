@@ -22,6 +22,16 @@ class RelevanceJudgment(BaseModel):
     reasoning: str = ""
 
 
+class CombinedTriadJudgment(BaseModel):
+    faithfulness_score: float = Field(ge=0.0, le=1.0)
+    faithfulness_reasoning: str = ""
+    unsupported_claims: List[str] = Field(default_factory=list)
+    answer_relevance_score: float = Field(ge=0.0, le=1.0)
+    answer_relevance_reasoning: str = ""
+    context_relevance_score: float = Field(ge=0.0, le=1.0)
+    context_relevance_reasoning: str = ""
+
+
 def _extract_content_str(val: Any) -> str:
     if isinstance(val, str):
         return val
@@ -231,3 +241,93 @@ def evaluate_fact_recall(key_facts: List[str], answer: str) -> float:
     ans_lower = answer.lower()
     matched = sum(1 for fact in key_facts if fact.lower() in ans_lower)
     return round(matched / len(key_facts), 3)
+
+
+async def evaluate_rag_triad(
+    question: str,
+    context: List[str],
+    ground_truth: str,
+    answer: str,
+) -> Dict[str, Any]:
+    """
+    Evaluates all three RAG Triad metrics (Faithfulness, Answer Relevance, Context Relevance)
+    in a single deterministic structured LLM call — 3x faster and 67% fewer judge requests.
+    Returns score=None on errors instead of inflating scores.
+    """
+    llm = get_eval_llm()
+    context_str = "\n\n".join(context) if context else "No context retrieved."
+
+    system_prompt = (
+        "You are an impartial, strict RAG evaluation judge. Score all three RAG Triad metrics from 0.0 to 1.0:\n"
+        "1. faithfulness_score: Are all factual claims in ASSISTANT ANSWER strictly supported by CONTEXT DOCUMENTS? "
+        "(If the answer rightly states context lacks the info, score 1.0.)\n"
+        "2. answer_relevance_score: How completely and accurately does ASSISTANT ANSWER match GROUND TRUTH REFERENCE?\n"
+        "3. context_relevance_score: What fraction of CONTEXT DOCUMENTS is relevant and useful for answering QUESTION? "
+        "(If no context was retrieved, score 0.0.)\n"
+        "Return ONLY valid JSON with keys: faithfulness_score, faithfulness_reasoning, unsupported_claims, "
+        "answer_relevance_score, answer_relevance_reasoning, context_relevance_score, context_relevance_reasoning."
+    )
+
+    user_prompt = (
+        f"QUESTION: {question}\n\n"
+        f"CONTEXT DOCUMENTS:\n{context_str}\n\n"
+        f"GROUND TRUTH REFERENCE: {ground_truth}\n\n"
+        f"ASSISTANT ANSWER:\n{answer}\n\n"
+        "Return strict RAG Triad evaluation JSON:"
+    )
+
+    messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+    try:
+        try:
+            structured = llm.with_structured_output(CombinedTriadJudgment)
+            res = await structured.ainvoke(messages)
+            if isinstance(res, CombinedTriadJudgment):
+                return {
+                    "faithfulness": {
+                        "score": _clamp_score(res.faithfulness_score),
+                        "reasoning": res.faithfulness_reasoning,
+                        "unsupported_claims": res.unsupported_claims,
+                        "error": None,
+                    },
+                    "answer_relevance": {
+                        "score": _clamp_score(res.answer_relevance_score),
+                        "reasoning": res.answer_relevance_reasoning,
+                        "error": None,
+                    },
+                    "context_relevance": {
+                        "score": 0.0 if not context else _clamp_score(res.context_relevance_score),
+                        "reasoning": res.context_relevance_reasoning,
+                        "error": None,
+                    },
+                }
+        except Exception:
+            pass
+
+        resp = await llm.ainvoke(messages)
+        result = _parse_json_object(_extract_content_str(getattr(resp, "content", resp)))
+        return {
+            "faithfulness": {
+                "score": _clamp_score(result["faithfulness_score"]),
+                "reasoning": str(result.get("faithfulness_reasoning", "")),
+                "unsupported_claims": list(result.get("unsupported_claims", [])),
+                "error": None,
+            },
+            "answer_relevance": {
+                "score": _clamp_score(result["answer_relevance_score"]),
+                "reasoning": str(result.get("answer_relevance_reasoning", "")),
+                "error": None,
+            },
+            "context_relevance": {
+                "score": 0.0 if not context else _clamp_score(result["context_relevance_score"]),
+                "reasoning": str(result.get("context_relevance_reasoning", "")),
+                "error": None,
+            },
+        }
+    except Exception as e:
+        logger.warning(f"Combined RAG Triad evaluation error: {e}")
+        err_msg = str(e)
+        return {
+            "faithfulness": {"score": None, "reasoning": f"Judge error: {err_msg}", "unsupported_claims": [], "error": err_msg},
+            "answer_relevance": {"score": None, "reasoning": f"Judge error: {err_msg}", "error": err_msg},
+            "context_relevance": {"score": None, "reasoning": f"Judge error: {err_msg}", "error": err_msg},
+        }
