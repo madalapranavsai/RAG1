@@ -8,6 +8,7 @@ import type {
   ChatMessage,
   UsageStats,
   EvalReport,
+  DatasetSuiteInfo,
   Citation,
   CragStatus,
   A2UIPayload,
@@ -280,12 +281,18 @@ export const api = {
   },
 
   evals: {
+    listDatasets: async (): Promise<{ suites: DatasetSuiteInfo[] }> => {
+      return request<{ suites: DatasetSuiteInfo[] }>('/evals/datasets');
+    },
     getLatest: async (): Promise<EvalReport> => {
       return request<EvalReport>('/evals/latest');
     },
-    trigger: async (sampleSize = 3): Promise<{ status: string; message: string }> => {
-      return request<{ status: string; message: string }>(
-        `/evals/trigger?sample_size=${encodeURIComponent(sampleSize)}`,
+    trigger: async (
+      sampleSize = 5,
+      suite = 'all'
+    ): Promise<{ status: string; suite?: string; message: string }> => {
+      return request<{ status: string; suite?: string; message: string }>(
+        `/evals/trigger?sample_size=${encodeURIComponent(sampleSize)}&suite=${encodeURIComponent(suite)}`,
         { method: 'POST' }
       );
     },

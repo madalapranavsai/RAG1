@@ -154,9 +154,25 @@ export interface EvalMetricSummary {
   avg_latency_ms: number;
 }
 
+export interface DatasetSuiteInfo {
+  id: string;
+  name: string;
+  description: string;
+  case_count: number;
+  distractor_count: number;
+  categories: string[];
+  difficulties: {
+    easy: number;
+    medium: number;
+    hard: number;
+  };
+}
+
 export interface EvalResult {
   id: string;
+  suite?: string;
   category: string;
+  difficulty?: string;
   question: string;
   search_query: string;
   actual_answer: string;
@@ -180,6 +196,8 @@ export interface EvalResult {
 
 export interface EvalReport {
   timestamp: string;
+  suite?: string;
+  mode?: string;
   sample_count: number;
   fail_under_threshold: number;
   passed: boolean;

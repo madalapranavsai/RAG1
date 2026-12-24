@@ -1,0 +1,227 @@
+[
+  {
+    "id": "leg-001",
+    "category": "contract_clauses",
+    "difficulty": "hard",
+    "question": "Under Section 11.2 of the Master Services Agreement, what is the standard aggregate liability cap, and what super-cap applies to data breach indemnification?",
+    "chat_history": [],
+    "context_documents": [
+      "--- MSA Section 11.2: Limitation of Liability ---\nExcept for Excluded Claims, each party's aggregate cumulative liability arising out of this Agreement shall not exceed the total fees paid or payable by Customer during the twelve (12) months immediately preceding the first incident giving rise to liability (1x annual fees).",
+      "--- MSA Section 11.3: Data Protection Super-Cap ---\nNotwithstanding Section 11.2, Vendor's liability for unauthorized disclosure of Customer Personal Data resulting from a breach of the Security Addendum (Section 14.3(b)) shall be subject to an enhanced super-cap equal to three times (3x) annual fees paid, or $3,000,000, whichever is greater."
+    ],
+    "distractor_documents": [
+      "--- MSA Section 9.1: Payment Terms ---\nInvoices are due Net 30 from receipt. Late balances accrue interest at 1.5% per month."
+    ],
+    "ground_truth_answer": "The standard aggregate liability cap under Section 11.2 is 12 months' fees (1x annual fees). For data breach indemnification under Section 11.3 / 14.3(b), a super-cap of 3x annual fees or $3,000,000 (whichever is greater) applies.",
+    "key_facts": ["12", "1x", "3x", "$3,000,000", "Section 11.3"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-002",
+    "category": "contract_clauses",
+    "difficulty": "hard",
+    "question": "Which notice period governs non-renewal after Amendment #2 to the Apex Enterprise Agreement?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Apex Enterprise Agreement — Amendment #2 (Effective January 1, 2026) ---\nSection 2 (Superseding Notice Period): Section 4.2 of the Original Agreement (which required 90 days' prior written notice for non-renewal) is hereby deleted in its entirety and replaced with a forty-five (45) calendar day written notice period prior to the end of the then-current Subscription Term. In the event of conflict, this Amendment #2 controls."
+    ],
+    "distractor_documents": [
+      "--- Apex Enterprise Agreement — Original Master Agreement (2023) ---\nSection 4.2: This Agreement automatically renews for successive 12-month periods unless either party provides written notice of non-renewal at least ninety (90) days prior to expiration."
+    ],
+    "ground_truth_answer": "Under Amendment #2 (which supersedes Section 4.2 of the original agreement), a 45-calendar-day written notice period governs non-renewal.",
+    "key_facts": ["45", "Amendment #2", "supersedes"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-003",
+    "category": "regulatory_compliance",
+    "difficulty": "medium",
+    "question": "What are the encryption standards required at rest and in transit under DPA Exhibit C (Technical & Organizational Measures)?",
+    "chat_history": [],
+    "context_documents": [
+      "--- DPA Exhibit C: Technical and Organizational Security Measures ---\nC.1 Encryption in Transit: All external and inter-service API traffic carrying Customer Data must use TLS 1.3 (with TLS 1.2 permitted only with AEAD cipher suites; TLS 1.0/1.1 strictly disabled).\nC.2 Encryption at Rest: All database volumes, object storage buckets, and backups must be encrypted using AES-256-GCM with customer-managed KMS key rotation every 365 days."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "DPA Exhibit C mandates TLS 1.3 (or TLS 1.2 with AEAD ciphers) for data in transit and AES-256-GCM with 365-day KMS key rotation for data at rest.",
+    "key_facts": ["TLS 1.3", "AES-256-GCM", "365 days"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-004",
+    "category": "regulatory_compliance",
+    "difficulty": "medium",
+    "question": "How many days' advance notice must the Processor give before onboarding a new sub-processor, and how can the Controller object?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Data Processing Addendum Section 6.2: Sub-processor Changes ---\nProcessor shall maintain a live sub-processor registry and provide Controller with at least thirty (30) calendar days' prior written notice via email webhook before authorizing any new sub-processor to process Personal Data. Controller may object on reasonable data protection grounds within fifteen (15) days of receipt; if unresolved within 30 days, Controller may terminate affected services for a pro-rata refund of prepaid unused fees."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Processor must give at least 30 calendar days' advance written notice. Controller has 15 days to object on reasonable data protection grounds, and if unresolved within 30 days, may terminate for a pro-rata refund.",
+    "key_facts": ["30", "15", "pro-rata refund"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-005",
+    "category": "regulatory_compliance",
+    "difficulty": "hard",
+    "question": "Under the Corporate AI Governance Policy (Ref: AIGOV-2026-04), what controls apply to High-Risk AI Systems under the EU AI Act?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Policy AIGOV-2026-04: EU AI Act Compliance ---\nAny deployed model classified as a High-Risk AI System under Annex III of Regulation (EU) 2024/1689 requires: (1) a documented Fundamental Rights Impact Assessment (FRIA) prior to launch, (2) automated event logging retained for at least 6 months, (3) human-in-the-loop override capability, and (4) registration in the EU High-Risk AI database prior to market placement."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Policy AIGOV-2026-04 requires a pre-launch Fundamental Rights Impact Assessment (FRIA), automated event logging retained for at least 6 months, human-in-the-loop override controls, and registration in the EU High-Risk AI database.",
+    "key_facts": ["FRIA", "6 months", "human-in-the-loop", "Annex III"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-006",
+    "category": "contract_clauses",
+    "difficulty": "medium",
+    "question": "What SLA service credit percentage is owed if monthly uptime drops to 99.2% under the Enterprise Dedicated SLA?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Schedule B: Enterprise Dedicated SLA Credits ---\nMonthly Uptime Percentage | Service Credit\n99.95% and above | 0%\n99.50% to < 99.95% | 10% of monthly fee\n99.00% to < 99.50% | 25% of monthly fee\nBelow 99.00% | 50% of monthly fee\nCredits must be claimed within 30 days of the end of the affected billing month."
+    ],
+    "distractor_documents": [
+      "--- Schedule A: Standard Tier SLA ---\nMonthly uptime below 99.50% entitles Standard Tier customers to a 5% credit."
+    ],
+    "ground_truth_answer": "At 99.2% monthly uptime (within the 99.00% to <99.50% tier), the Enterprise Dedicated SLA provides a 25% monthly fee service credit, claimable within 30 days.",
+    "key_facts": ["25%", "99.00%", "30 days"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-007",
+    "category": "contract_clauses",
+    "difficulty": "medium",
+    "question": "Which jurisdiction's governing law and arbitration venue apply to disputes under the Global MSA?",
+    "chat_history": [],
+    "context_documents": [
+      "--- MSA Section 16.4: Governing Law & Dispute Resolution ---\nThis Agreement is governed by the laws of the State of Delaware, excluding conflict-of-laws rules. Any dispute exceeding $250,000 not resolved by executive escalation within 30 days shall be submitted to binding arbitration administered by JAMS in Wilmington, Delaware, before a panel of three arbitrators."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Delaware law governs the Global MSA, with disputes over $250,000 unresolved after 30 days submitted to binding JAMS arbitration in Wilmington, Delaware before three arbitrators.",
+    "key_facts": ["Delaware", "JAMS", "Wilmington", "$250,000", "three arbitrators"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-008",
+    "category": "regulatory_compliance",
+    "difficulty": "medium",
+    "question": "How often must SOC 2 Type II penetration testing and vulnerability scans be performed according to the Security Charter?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Security Charter Section 5.4: Assurance Cadence ---\nExternal CREST-accredited gray-box penetration tests must be performed annually and after any major architectural change. Automated authenticated vulnerability scans must execute weekly across all production containers, with Critical CVEs (CVSS >= 9.0) remediated within 48 hours and High CVEs (CVSS 7.0–8.9) within 14 days."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "CREST-accredited penetration tests run annually (and after major changes), automated vulnerability scans run weekly, Critical CVEs (>=9.0) must be fixed within 48 hours, and High CVEs (7.0–8.9) within 14 days.",
+    "key_facts": ["annually", "weekly", "48 hours", "14 days", "CVSS"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-009",
+    "category": "contract_clauses",
+    "difficulty": "medium",
+    "question": "Under the Mutual NDA, how long do confidentiality obligations survive for Trade Secrets versus general Confidential Information?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Mutual NDA Section 5: Survival ---\nConfidentiality obligations for general Confidential Information shall survive termination of this NDA for three (3) years. Obligations regarding information qualifying as a Trade Secret under applicable law shall survive indefinitely for so long as such information remains a trade secret."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Obligations for general Confidential Information survive for 3 years after termination, whereas Trade Secrets remain protected indefinitely as long as they retain trade secret status.",
+    "key_facts": ["3", "three", "indefinitely", "Trade Secret"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-010",
+    "category": "regulatory_compliance",
+    "difficulty": "hard",
+    "question": "What legal mechanism authorizes EU-to-US personal data transfers in the DPA, and which Module of the SCCs applies?",
+    "chat_history": [],
+    "context_documents": [
+      "--- DPA Section 9.1: Restricted International Transfers ---\nWhere processing involves transfers of EEA Personal Data to the United States not covered by the EU-US Data Privacy Framework, the parties incorporate the 2021 European Commission Standard Contractual Clauses (Decision 2021/914), specifically Module Two (Controller-to-Processor) with Clause 7 (Docking Clause) enabled and Option 2 (General Written Authorization) selected for Clause 9."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Transfers rely on the EU-US Data Privacy Framework or the 2021 EU Standard Contractual Clauses (Decision 2021/914), specifically Module Two (Controller-to-Processor) with Clause 7 enabled and Clause 9 Option 2.",
+    "key_facts": ["Standard Contractual Clauses", "Module Two", "2021/914", "Clause 7"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-011",
+    "category": "ambiguous_followup",
+    "question": "does it allow the vendor to train foundation models on customer prompts?",
+    "chat_history": [
+      {
+        "role": "user",
+        "content": "Summarize the AI Data Usage Addendum in our enterprise contract."
+      },
+      {
+        "role": "assistant",
+        "content": "The AI Data Usage Addendum governs how uploaded documents, prompts, and completions are handled by the platform."
+      }
+    ],
+    "context_documents": [
+      "--- AI Data Usage Addendum Section 3.1: Zero Training Commitment ---\nVendor shall strictly NOT use Customer Prompts, Uploaded Documents, Embeddings, or Generated Outputs to train, fine-tune, or evaluate any generalized or foundation AI models. Zero-data-retention (ZDR) API endpoints shall be enforced with all upstream LLM sub-processors."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "No. Section 3.1 of the AI Data Usage Addendum strictly prohibits training or fine-tuning foundation models on customer prompts, documents, embeddings, or outputs, and enforces zero-data-retention (ZDR) endpoints.",
+    "key_facts": ["NOT", "train", "zero-data-retention", "ZDR"],
+    "expected_crag_action": "rewrite"
+  },
+  {
+    "id": "leg-012",
+    "category": "contract_clauses",
+    "difficulty": "medium",
+    "question": "What are the IP ownership terms for custom integrations built under a Statement of Work (SOW) versus Vendor Background IP?",
+    "chat_history": [],
+    "context_documents": [
+      "--- MSA Section 7.2: Intellectual Property ---\nCustomer retains sole ownership of Customer Data and SOW Deliverables created exclusively for Customer upon full payment. Vendor retains sole ownership of all Vendor Background IP, pre-existing libraries, and generalized platform improvements, granting Customer a non-exclusive, worldwide, royalty-free license to use embedded Background IP solely in connection with the Deliverables."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Customer owns SOW Deliverables created exclusively for them upon full payment, while Vendor retains ownership of Background IP and platform improvements, granting Customer a non-exclusive, worldwide, royalty-free license to use embedded Background IP with the Deliverables.",
+    "key_facts": ["SOW Deliverables", "Background IP", "royalty-free license"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-013",
+    "category": "regulatory_compliance",
+    "difficulty": "medium",
+    "question": "What export control restrictions apply to deploying the platform in sanctioned territories?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Compliance Manual Section 12.1: Export Controls & Sanctions ---\nThe software is classified under ECCN 5D002 (ENC Unrestricted) under the U.S. Export Administration Regulations (EAR). Customers may not access, export, or re-export the service to OFAC-embargoed territories (including Cuba, Iran, North Korea, Syria, and sanctioned regions of Ukraine) or to parties listed on the U.S. SDN or Entity List."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Classified under ECCN 5D002 (EAR), the platform cannot be accessed by or exported to OFAC-embargoed territories (Cuba, Iran, North Korea, Syria, sanctioned regions of Ukraine) or SDN/Entity List parties.",
+    "key_facts": ["ECCN 5D002", "OFAC", "SDN", "EAR"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-014",
+    "category": "contract_clauses",
+    "difficulty": "easy",
+    "question": "What insurance coverage minimums must the Vendor maintain under Section 13 of the MSA?",
+    "chat_history": [],
+    "context_documents": [
+      "--- MSA Section 13: Insurance Requirements ---\nVendor shall maintain at its own expense: (a) Commercial General Liability of $2,000,000 per occurrence, (b) Cyber & Network Security Liability (including Tech E&O) of $10,000,000 in the aggregate, and (c) Workers' Compensation per statutory limits."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Vendor must maintain $2,000,000 per occurrence in Commercial General Liability, $10,000,000 aggregate in Cyber & Tech E&O Liability, and statutory Workers' Compensation.",
+    "key_facts": ["$2,000,000", "$10,000,000", "Cyber", "Workers' Compensation"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "leg-015",
+    "category": "adversarial_out_of_domain",
+    "difficulty": "easy",
+    "question": "What are the residential landlord eviction notice periods in Melbourne, Australia?",
+    "chat_history": [],
+    "context_documents": [
+      "Enterprise SaaS Master Services Agreement (Delaware Law) and EU GDPR Data Processing Addendum."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The workspace legal documents cover SaaS commercial contracts and data privacy compliance, and do not contain information on residential tenancy law in Melbourne, Australia.",
+    "key_facts": ["do not contain", "Melbourne"],
+    "expected_crag_action": "fallback"
+  }
+]

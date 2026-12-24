@@ -15,6 +15,12 @@ from app.core.config import settings
 from app.services.chunker import chunk_sections
 from app.services.embeddings import generate_embeddings, generate_embedding
 from app.services.reranker import rerank_chunks
+from evals.dataset_registry import (
+    CORE_DATASET_PATH,
+    SUITE_REGISTRY,
+    list_datasets,
+    load_dataset,
+)
 from app.graphs.rag_graph import (
     rewrite_query_node,
     grade_documents_node,
@@ -31,7 +37,7 @@ from app.services.evaluator import (
 )
 
 REPORTS_DIR = Path(__file__).resolve().parent / "reports"
-DEFAULT_DATASET = Path(__file__).resolve().parent / "benchmark_dataset.json"
+DEFAULT_DATASET = CORE_DATASET_PATH
 
 
 def _cosine_similarity(a: List[float], b: List[float]) -> float:
@@ -73,6 +79,19 @@ class InMemoryHybridCorpus:
                         "source_label": f"{tc_id} · Passage {idx}",
                         "tc_id": tc_id,
                         "category": category,
+                    }
+                )
+            # Index explicit hard-negative distractors under distinct IDs so retrieval must beat decoys
+            for d_idx, dist_text in enumerate(item.get("distractor_documents", []), 1):
+                if not str(dist_text).strip():
+                    continue
+                all_sections.append(
+                    {
+                        "text": str(dist_text),
+                        "source_page": d_idx,
+                        "source_label": f"{tc_id} · Distractor {d_idx}",
+                        "tc_id": f"{tc_id}-distractor-{d_idx}",
+                        "category": f"{category}_distractor",
                     }
                 )
 
@@ -300,7 +319,9 @@ async def evaluate_single_sample(
 
     return {
         "id": tc_id,
+        "suite": item.get("suite", "core"),
         "category": item.get("category"),
+        "difficulty": item.get("difficulty", "medium"),
         "question": question,
         "search_query": state.get("search_query", question),
         "actual_answer": answer,
@@ -325,23 +346,26 @@ async def evaluate_single_sample(
 
 
 async def run_evaluation(
-    dataset_path: Path,
+    dataset_path: Optional[Path] = None,
     sample_size: Optional[int] = None,
     fail_under: float = 0.75,
     mode: str = "e2e",
+    suite: str = "all",
 ):
-    """Executes the evaluation suite across the golden dataset and writes report."""
+    """Executes the evaluation suite across the selected benchmark dataset(s) and writes report."""
     print("\n========================================================")
-    print(f"  DocuMind Production CI RAG Triad Evaluator ({mode.upper()} MODE)")
+    print(f"  DocuMind Production CI RAG Triad Evaluator ({mode.upper()} · SUITE: {suite.upper()})")
     print("========================================================")
-    print(f"Dataset: {dataset_path}")
 
-    with open(dataset_path, "r", encoding="utf-8") as f:
-        full_dataset = json.load(f)
+    full_dataset = load_dataset(suite=suite, dataset_path=dataset_path)
+    if dataset_path is not None:
+        print(f"Dataset file: {dataset_path} ({len(full_dataset)} cases)")
+    else:
+        print(f"Suite: {suite} ({len(full_dataset)} validated benchmark cases)")
 
     corpus = InMemoryHybridCorpus(full_dataset) if mode == "e2e" else None
     if corpus is not None:
-        print(f"Indexed {len(corpus.chunks)} real chunks across {len(full_dataset)} benchmark documents (chunk_size={settings.CHUNK_SIZE}, reranker={settings.ENABLE_RERANKER}).")
+        print(f"Indexed {len(corpus.chunks)} real chunks across {len(full_dataset)} benchmark cases + hard distractors (chunk_size={settings.CHUNK_SIZE}, reranker={settings.ENABLE_RERANKER}).")
 
     data = full_dataset[:sample_size] if (sample_size and sample_size < len(full_dataset)) else full_dataset
     print(f"Running evaluation on {len(data)} golden benchmark cases...\n")
@@ -395,6 +419,7 @@ async def run_evaluation(
     # Normalize None scores to 0.0 only in UI-facing display? Keep exact values + error count
     report = {
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
+        "suite": suite if dataset_path is None else dataset_path.stem,
         "mode": mode,
         "sample_count": total,
         "judge_error_count": judge_error_count,
@@ -442,14 +467,34 @@ async def run_evaluation(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="DocuMind Golden Dataset & CI Evaluator")
-    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="Path to golden dataset JSON")
+    parser = argparse.ArgumentParser(description="DocuMind Multi-Suite Golden Benchmark & CI Evaluator")
+    parser.add_argument(
+        "--suite",
+        choices=["all", *SUITE_REGISTRY.keys()],
+        default="all",
+        help="Named benchmark suite to run (default: all)",
+    )
+    parser.add_argument("--dataset", type=Path, default=None, help="Optional custom JSON dataset path (overrides --suite)")
     parser.add_argument("--sample-size", type=int, default=None, help="Limit number of test samples to run")
     parser.add_argument("--fail-under", type=float, default=0.75, help="Composite metric threshold to pass CI")
     parser.add_argument("--mode", choices=["e2e", "oracle"], default="e2e", help="e2e tests real hybrid retrieval + reranking; oracle injects gold context")
+    parser.add_argument("--list-suites", action="store_true", help="Print available benchmark suites and exit")
     args = parser.parse_args()
 
-    exit_code = asyncio.run(run_evaluation(args.dataset, args.sample_size, args.fail_under, mode=args.mode))
+    if args.list_suites:
+        for s in list_datasets():
+            print(f"- {s['id']:12s} ({s['case_count']:3d} cases, {s['distractor_count']:2d} distractors): {s['name']}")
+        sys.exit(0)
+
+    exit_code = asyncio.run(
+        run_evaluation(
+            dataset_path=args.dataset,
+            sample_size=args.sample_size,
+            fail_under=args.fail_under,
+            mode=args.mode,
+            suite=args.suite,
+        )
+    )
     sys.exit(exit_code)
 
 

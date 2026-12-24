@@ -1,0 +1,225 @@
+[
+  {
+    "id": "ops-001",
+    "category": "incident_runbook",
+    "difficulty": "hard",
+    "question": "What is the exact remediation procedure when alert ERR-PG-5042 (pgvector HNSW connection pool saturation) fires in production?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Runbook RB-042: ERR-PG-5042 Pool Saturation ---\nTrigger: PgBouncer active client wait queue > 150ms for 3 consecutive minutes (Alert Code: ERR-PG-5042).\nImmediate Remediation:\n1. Verify idle-in-transaction sessions via `SELECT pid, state, query FROM pg_stat_activity WHERE state = 'idle in transaction'`.\n2. Temporarily raise PgBouncer `default_pool_size` from 40 to 60 via `kubectl patch configmap pgbouncer-cfg`.\n3. Terminate runaway analytical queries running > 45s using `pg_terminate_backend(pid)`.\n4. Page Database On-Call Primary if replication lag exceeds 5 seconds."
+    ],
+    "distractor_documents": [
+      "--- Runbook RB-041: ERR-PG-5041 Disk Space Warning ---\nTrigger: Postgres WAL partition usage exceeds 85% (Alert Code: ERR-PG-5041). Run `pg_archivecleanup` and expand PVC volume by 50Gi."
+    ],
+    "ground_truth_answer": "For ERR-PG-5042, inspect idle-in-transaction sessions in pg_stat_activity, raise PgBouncer default_pool_size from 40 to 60, terminate runaway queries exceeding 45s via pg_terminate_backend, and page Database On-Call Primary if replication lag exceeds 5 seconds.",
+    "key_facts": ["ERR-PG-5042", "pg_stat_activity", "40 to 60", "45s", "5 seconds"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-002",
+    "category": "incident_runbook",
+    "difficulty": "hard",
+    "question": "What caused Postmortem INC-2025-118 (KUBE-OOM-137 on the embedding worker deployment) and what permanent fix was deployed?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Postmortem INC-2025-118: FastEmbed Worker OOMKill ---\nImpact: 14 minutes of delayed document indexing (Exit Code 137 / KUBE-OOM-137).\nRoot Cause: Batch ingestion of a 14.8MB PDF spawned 4 concurrent ONNX Runtime threads per Uvicorn worker without limiting `OMP_NUM_THREADS`, pushing pod RSS to 1.18Gi against a 1Gi container memory limit.\nPermanent Fix: Set `OMP_NUM_THREADS=2` and `ONNXRUNTIME_INTRA_OP_NUM_THREADS=2`, added 64KB streaming upload reads, and raised worker pod memory limit to 2Gi with HPA scaling at 70% memory."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "INC-2025-118 (KUBE-OOM-137) occurred because concurrent ONNX Runtime threads without OMP_NUM_THREADS limits pushed pod RSS to 1.18Gi against a 1Gi limit. The permanent fix set OMP_NUM_THREADS=2 and ONNXRUNTIME_INTRA_OP_NUM_THREADS=2, added 64KB streaming reads, and raised pod memory to 2Gi with 70% HPA scaling.",
+    "key_facts": ["INC-2025-118", "OMP_NUM_THREADS=2", "1.18Gi", "2Gi", "70%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-003",
+    "category": "sre_architecture",
+    "difficulty": "medium",
+    "question": "What are the Recovery Point Objective (RPO) and Recovery Time Objective (RTO) for Tier-1 Production Databases?",
+    "chat_history": [],
+    "context_documents": [
+      "--- DR Policy Table: Service Continuity Tiers ---\nTier | Service Examples | RPO | RTO | Backup Strategy\nTier-1 | Primary PostgreSQL + pgvector | <= 5 minutes | <= 30 minutes | Continuous WAL archiving + cross-region read replica\nTier-2 | Object Storage Document Vault | <= 15 minutes | <= 2 hours | Async S3 cross-region replication\nTier-3 | Analytics & Eval Reports | <= 24 hours | <= 12 hours | Nightly encrypted snapshots"
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Tier-1 Production Databases (PostgreSQL + pgvector) have an RPO of <= 5 minutes and an RTO of <= 30 minutes via continuous WAL archiving and a cross-region read replica.",
+    "key_facts": ["5 minutes", "30 minutes", "WAL", "read replica"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-004",
+    "category": "incident_runbook",
+    "difficulty": "medium",
+    "question": "What are the PagerDuty escalation timers for a SEV-1 outage?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Incident Response Matrix: Escalation Policy ---\nSEV-1 (Complete production outage or confirmed security breach): Primary On-Call must acknowledge within 5 minutes; if unacknowledged, escalates to Secondary On-Call at 5 minutes, Engineering Manager at 15 minutes, and VP of Engineering at 30 minutes. Public status page updates are mandatory every 30 minutes until resolution."
+    ],
+    "distractor_documents": [
+      "--- Incident Response Matrix: SEV-3 ---\nSEV-3 (Minor UI defect): Acknowledge within 1 business day; no paging required."
+    ],
+    "ground_truth_answer": "For SEV-1, Primary On-Call has 5 minutes to acknowledge, escalating to Secondary at 5 minutes, Engineering Manager at 15 minutes, and VP of Engineering at 30 minutes, with status page updates every 30 minutes.",
+    "key_facts": ["5 minutes", "15 minutes", "30 minutes", "VP of Engineering"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-005",
+    "category": "sre_architecture",
+    "difficulty": "medium",
+    "question": "Which Prometheus alert thresholds govern FastAPI p99 latency and 5xx error burn rate?",
+    "chat_history": [],
+    "context_documents": [
+      "--- SLO Definitions: DocuMind API Gateway ---\nAvailability SLO: 99.9% monthly (error budget = 43.2 minutes). Multi-window burn rate alert fires if 5xx error rate exceeds 2% over 1 hour AND 5% over 5 minutes.\nLatency SLO: Non-LLM API endpoints must maintain p99 <= 400ms; SSE first-byte / CRAG stage-1 latency must maintain p99 <= 1,800ms."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The 5xx burn-rate alert fires when 5xx errors exceed 2% over 1 hour and 5% over 5 minutes (99.9% SLO / 43.2-min error budget). Latency SLOs are p99 <= 400ms for non-LLM routes and p99 <= 1,800ms for SSE first-byte.",
+    "key_facts": ["99.9%", "43.2 minutes", "2%", "400ms", "1,800ms"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-006",
+    "category": "incident_runbook",
+    "difficulty": "hard",
+    "question": "How do you safely roll back a canary deployment in ArgoCD if error rate spikes during the 25% traffic step?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Deployment Playbook: Argo Rollouts Canary ---\nCanary Steps: 10% (5m) -> 25% (10m) -> 50% (10m) -> 100%.\nAutomated Abort: AnalysisTemplate aborts if HTTP 5xx > 1.0% for 2 minutes.\nManual Abort: Run `kubectl argo rollouts abort documind-api -n prod`, followed by `kubectl argo rollouts undo documind-api -n prod`, and verify zero canary pods remain via `kubectl get pods -l rollouts-pod-template-hash`."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Canary rolls back automatically if 5xx exceeds 1.0% for 2 minutes; manually run `kubectl argo rollouts abort documind-api -n prod` followed by `kubectl argo rollouts undo documind-api -n prod` and confirm canary pods terminate.",
+    "key_facts": ["kubectl argo rollouts abort", "kubectl argo rollouts undo", "1.0%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-007",
+    "category": "sre_architecture",
+    "difficulty": "medium",
+    "question": "What Redis eviction policy and TTL settings are used for the semantic query cache cluster?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Infrastructure Spec: Redis Semantic Cache ---\nCluster Topology: 3-node Redis 7.2 Sentinel cluster with 4GB maxmemory per node.\nEviction Policy: `allkeys-lru` to prevent write rejections under burst traffic.\nKey Namespacing & TTL: Keys must be prefixed with `tenant:{workspace_id}:qcache:` and expire after 900 seconds (15 minutes). Document upload or deletion triggers immediate key prefix invalidation."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The Redis 7.2 Sentinel cluster uses `allkeys-lru` eviction (4GB maxmemory) with tenant-scoped keys (`tenant:{workspace_id}:qcache:`) and a 900-second (15-minute) TTL, invalidated immediately on document upload or delete.",
+    "key_facts": ["allkeys-lru", "900 seconds", "15 minutes", "workspace_id"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-008",
+    "category": "multi_hop_reasoning",
+    "difficulty": "hard",
+    "question": "Which secret rotation job handles GOOGLE_API_KEY rotation, how frequently does it run, and which Kubernetes namespace does it restart?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Secrets Management Architecture ---\nExternal Secrets Operator (ESO) syncs credentials from AWS Secrets Manager into Kubernetes every 15 minutes. Automated Lambda rotator `documind-key-rotator-prod` rotates `GOOGLE_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` every 60 days with a 24-hour dual-key overlap window.",
+      "--- Cluster Topology Manifest ---\nAll production FastAPI pods and background ingestion workers run in namespace `documind-prod` with Reloader annotation `reloader.stakater.com/auto: true`, which triggers a zero-downtime rolling restart whenever synced Secret hashes change."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Lambda rotator `documind-key-rotator-prod` rotates GOOGLE_API_KEY every 60 days (with 24-hour overlap), ESO syncs it every 15 minutes, and Stakater Reloader triggers a rolling restart in namespace `documind-prod`.",
+    "key_facts": ["documind-key-rotator-prod", "60 days", "documind-prod", "Reloader"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-009",
+    "category": "incident_runbook",
+    "difficulty": "medium",
+    "question": "What does error code ERR-LLM-4290 indicate, and how does the circuit breaker handle upstream Gemini quota exhaustion?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Runbook RB-088: ERR-LLM-4290 Upstream Quota Exhaustion ---\nCode ERR-LLM-4290 triggers when Google Gemini returns HTTP 429 RESOURCE_EXHAUSTED 5 times within 30 seconds. The circuit breaker enters OPEN state for 20 seconds, applies exponential backoff with jitter (base 1.5s, cap 15s, max 3 retries), and returns HTTP 503 with `Retry-After: 20` rather than queuing unbounded requests."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "ERR-LLM-4290 indicates upstream Gemini HTTP 429 quota exhaustion (5 errors in 30s). The circuit breaker opens for 20 seconds, uses jittered exponential backoff (1.5s–15s, 3 retries), and returns HTTP 503 with Retry-After: 20.",
+    "key_facts": ["ERR-LLM-4290", "OPEN", "20 seconds", "503"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-010",
+    "category": "sre_architecture",
+    "difficulty": "medium",
+    "question": "What network egress restrictions are enforced on production container pods via Kubernetes NetworkPolicy?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Security Spec: K8s NetworkPolicy `documind-egress-strict` ---\nDefault-deny egress is enabled in `documind-prod`. Pods may only initiate outbound TCP/443 connections to: (1) `*.supabase.co`, (2) `generativelanguage.googleapis.com`, and (3) internal DNS UDP/53. Direct access to cloud metadata IP `169.254.169.254` and RFC1918 private subnets is explicitly blocked to prevent SSRF."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "NetworkPolicy `documind-egress-strict` enforces default-deny egress, allowing only TCP/443 to `*.supabase.co` and `generativelanguage.googleapis.com` plus internal DNS UDP/53, while explicitly blocking `169.254.169.254` and RFC1918 private subnets.",
+    "key_facts": ["default-deny", "*.supabase.co", "generativelanguage.googleapis.com", "169.254.169.254"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-011",
+    "category": "ambiguous_followup",
+    "question": "what flags should be passed to rebuild it without locking table reads?",
+    "chat_history": [
+      {
+        "role": "user",
+        "content": "Our pgvector HNSW index on document_chunks became fragmented after bulk deletions."
+      },
+      {
+        "role": "assistant",
+        "content": "You should rebuild the HNSW index to restore recall and query latency."
+      }
+    ],
+    "context_documents": [
+      "--- Database Maintenance Runbook: pgvector Index Maintenance ---\nTo rebuild the HNSW vector index without blocking concurrent SELECT or INSERT queries, set `maintenance_work_mem = '2GB'` and execute `REINDEX INDEX CONCURRENTLY public.document_chunks_embedding_hnsw_idx;`. Never run plain `REINDEX` during peak traffic as it acquires an ACCESS EXCLUSIVE lock."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Set `maintenance_work_mem = '2GB'` and run `REINDEX INDEX CONCURRENTLY public.document_chunks_embedding_hnsw_idx;` to avoid acquiring an ACCESS EXCLUSIVE lock.",
+    "key_facts": ["CONCURRENTLY", "REINDEX INDEX CONCURRENTLY", "2GB", "ACCESS EXCLUSIVE"],
+    "expected_crag_action": "rewrite"
+  },
+  {
+    "id": "ops-012",
+    "category": "sre_architecture",
+    "difficulty": "easy",
+    "question": "What container hardening directives are required in production Dockerfiles under the Platform Container Standard?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Platform Container Standard v3.2 ---\nAll production images must: (1) use multi-stage builds based on slim or distroless base images, (2) run as a non-root UID (`USER appuser`, UID >= 10000 or system user), (3) disable privilege escalation (`allowPrivilegeEscalation: false`), and (4) expose a lightweight `/health` liveness and readiness probe."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Production Dockerfiles must use multi-stage slim/distroless builds, run as a non-root user (`USER appuser`), set `allowPrivilegeEscalation: false`, and expose a `/health` probe.",
+    "key_facts": ["multi-stage", "non-root", "allowPrivilegeEscalation", "/health"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-013",
+    "category": "incident_runbook",
+    "difficulty": "medium",
+    "question": "What Cloudflare WAF rate limit rule protects `/api/auth/login` against distributed credential stuffing?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Edge Security Config: Cloudflare WAF Rule CF-AUTH-01 ---\nRule CF-AUTH-01 matches `http.request.uri.path eq \"/api/auth/login\" and http.request.method eq \"POST\"`. Threshold: 10 requests per 60 seconds per client IP (and JA4 fingerprint). Action: Managed Challenge on soft threshold, 10-minute IP block (HTTP 429) on hard threshold (>25 req/min)."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Cloudflare WAF Rule CF-AUTH-01 enforces 10 POST requests per 60 seconds per IP/JA4 on `/api/auth/login`, triggering a Managed Challenge on the soft threshold and a 10-minute HTTP 429 block above 25 req/min.",
+    "key_facts": ["CF-AUTH-01", "10 requests", "60 seconds", "JA4", "10-minute"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-014",
+    "category": "sre_architecture",
+    "difficulty": "medium",
+    "question": "How long are OpenTelemetry traces and structured JSON application logs retained in Grafana Tempo and Loki?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Observability Retention Policy ---\nDistributed OpenTelemetry traces in Grafana Tempo are retained for 14 days (100% sampling on errors and p95+ slow requests, 10% tail-based sampling on normal 2xx traffic). Structured JSON application logs in Grafana Loki are retained for 30 days in hot storage before archival to immutable S3 Glacier."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Grafana Tempo retains OpenTelemetry traces for 14 days (100% on errors/slow requests, 10% on normal 2xx), and Grafana Loki retains structured JSON logs for 30 days in hot storage before S3 Glacier archival.",
+    "key_facts": ["14 days", "30 days", "Tempo", "Loki"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "ops-015",
+    "category": "adversarial_out_of_domain",
+    "difficulty": "easy",
+    "question": "How do I configure a BGP peering session on a Cisco Catalyst 9500 physical switch?",
+    "chat_history": [],
+    "context_documents": [
+      "Cloud Kubernetes, Supabase pgvector, Redis Sentinel, and ArgoCD deployment runbooks."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The operational runbooks cover Kubernetes, Postgres, Redis, and cloud deployment procedures, and do not contain instructions for configuring BGP on Cisco Catalyst hardware.",
+    "key_facts": ["do not contain", "Cisco", "BGP"],
+    "expected_crag_action": "fallback"
+  }
+]

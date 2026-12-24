@@ -1,0 +1,223 @@
+[
+  {
+    "id": "med-001",
+    "category": "clinical_trials",
+    "difficulty": "hard",
+    "question": "In the AURORA-3 Phase III clinical trial for compound NVX-418, what was the primary endpoint reduction in HbA1c at Week 52 versus placebo?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Clinical Study Report: AURORA-3 (Phase III, NVX-418) ---\nPrimary Endpoint (Week 52 Change from Baseline in HbA1c):\nCohort | N | Mean HbA1c Change | p-value | Discontinuation Rate\nNVX-418 10mg QD | 412 | -1.84% | p < 0.0001 | 4.6%\nNVX-418 5mg QD | 408 | -1.41% | p < 0.0001 | 3.2%\nPlacebo | 405 | -0.22% | — | 2.9%"
+    ],
+    "distractor_documents": [
+      "--- Clinical Study Report: AURORA-2 (Phase IIb, NVX-418, Week 24) ---\nAt Week 24, NVX-418 10mg achieved a mean HbA1c reduction of -1.35% compared to -0.18% for placebo."
+    ],
+    "ground_truth_answer": "At Week 52 in AURORA-3, NVX-418 achieved a mean HbA1c reduction of -1.84% at 10mg QD and -1.41% at 5mg QD (both p < 0.0001), compared to -0.22% for placebo.",
+    "key_facts": ["NVX-418", "-1.84%", "-1.41%", "-0.22%", "Week 52"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-002",
+    "category": "clinical_trials",
+    "difficulty": "medium",
+    "question": "What are the renal function (eGFR) and hepatic exclusion criteria for enrolling patients in Protocol PR-2026-09?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Protocol PR-2026-09: Key Exclusion Criteria ---\nCandidates are excluded if any of the following apply at screening:\n1. Severe renal impairment defined as estimated Glomerular Filtration Rate (eGFR) < 30 mL/min/1.73m² (CKD-EPI equation).\n2. Hepatic dysfunction defined as ALT or AST > 3.0x Upper Limit of Normal (ULN), or total bilirubin > 1.5x ULN (unless confirmed Gilbert's syndrome).\n3. History of acute pancreatitis within 180 days prior to randomization."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Protocol PR-2026-09 excludes patients with eGFR < 30 mL/min/1.73m², ALT/AST > 3.0x ULN, or total bilirubin > 1.5x ULN (excluding confirmed Gilbert's syndrome).",
+    "key_facts": ["30 mL/min/1.73m", "3.0x", "1.5x", "Gilbert"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-003",
+    "category": "hipaa_compliance",
+    "difficulty": "medium",
+    "question": "What are the HIPAA Breach Notification timelines when an unauthorized disclosure affects 500 or more individuals versus fewer than 500?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Hospital Privacy Manual Section 7.1: HIPAA Breach Notification Rule ---\nFor breaches affecting 500 or more individuals: Covered Entities must notify affected individuals, the HHS Secretary, and prominent local media without unreasonable delay and no later than 60 calendar days after discovery.\nFor breaches affecting fewer than 500 individuals: Individuals must still be notified within 60 days, while the HHS Secretary may be notified via an annual log submitted within 60 days after the end of the calendar year."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Breaches affecting 500+ individuals require notifying individuals, HHS, and local media within 60 calendar days. Breaches affecting fewer than 500 require notifying individuals within 60 days and reporting to HHS via an annual log within 60 days after year-end.",
+    "key_facts": ["500", "60", "media", "annual log"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-004",
+    "category": "clinical_trials",
+    "difficulty": "hard",
+    "question": "What Serious Adverse Event (SAE) reporting deadline applies to Fatal or Life-Threatening SUSARs under Protocol PR-2026-09?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Protocol PR-2026-09 Section 9.4: Pharmacovigilance Reporting ---\nInvestigators must report all Serious Adverse Events (SAEs) to the Sponsor Safety Desk within 24 hours of awareness. For fatal or life-threatening Suspected Unexpected Serious Adverse Reactions (SUSARs), the Sponsor must notify the FDA and IRB within 7 calendar days (with a complete follow-up report within an additional 8 days). All other SUSARs must be reported within 15 calendar days."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Investigators must notify the Sponsor within 24 hours; for fatal or life-threatening SUSARs, the Sponsor must notify the FDA and IRB within 7 calendar days (plus 8 additional days for follow-up), while non-fatal SUSARs have a 15-day window.",
+    "key_facts": ["24 hours", "7 calendar days", "8 days", "15 calendar days"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-005",
+    "category": "hipaa_compliance",
+    "difficulty": "medium",
+    "question": "Which two de-identification pathways are permitted under the HIPAA Privacy Rule (45 CFR 164.514) before clinical notes can be indexed for research?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Clinical Data Governance Policy: De-Identification ---\nBefore clinical narratives enter research RAG pipelines, Protected Health Information (PHI) must be de-identified under 45 CFR 164.514 via either: (1) Safe Harbor Method — removal of all 18 specified HIPAA identifiers (including names, dates narrower than year, MRNs, and zip codes except initial 3 digits when population > 20,000), or (2) Expert Determination — formal statistical certification that re-identification risk is very small."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Under 45 CFR 164.514, clinical notes may be de-identified via the Safe Harbor Method (removing all 18 HIPAA identifiers) or Expert Determination (statistical certification of very small re-identification risk).",
+    "key_facts": ["Safe Harbor", "18", "Expert Determination", "164.514"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-006",
+    "category": "clinical_trials",
+    "difficulty": "medium",
+    "question": "What cold-chain storage temperature range and excursion limit apply to investigational vials of NVX-418?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Pharmacy Manual: NVX-418 Investigational Product Handling ---\nUnopened NVX-418 pre-filled pens must be refrigerated at 2°C to 8°C (36°F to 46°F) and protected from light; do NOT freeze. Stability studies permit a single cumulative room-temperature excursion up to 25°C for a maximum of 21 days. Vials exposed to >30°C or frozen must be quarantined immediately and reported to the Interactive Web Response System (IWRS)."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Unopened NVX-418 must be stored at 2°C to 8°C (never frozen) and protected from light, with a single room-temperature excursion permitted up to 25°C for at most 21 days. Exposure >30°C or freezing requires quarantine and IWRS reporting.",
+    "key_facts": ["2°C to 8°C", "25°C", "21 days", "IWRS"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-007",
+    "category": "clinical_trials",
+    "difficulty": "medium",
+    "question": "What was the most frequent treatment-emergent adverse event (TEAE) in the NVX-418 10mg arm of AURORA-3?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Table 14.3: AURORA-3 Safety Summary (TEAE >= 5%) ---\nAdverse Event | NVX-418 10mg (N=412) | NVX-418 5mg (N=408) | Placebo (N=405)\nMild Nausea | 16.5% | 10.8% | 3.7%\nDiarrhea | 9.2% | 6.4% | 4.2%\nHeadache | 6.8% | 5.9% | 6.2%\nHypoglycemia (Level 2) | 1.2% | 0.7% | 0.5%"
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Mild nausea was the most frequent treatment-emergent adverse event in the NVX-418 10mg arm at 16.5% (versus 10.8% in the 5mg arm and 3.7% on placebo).",
+    "key_facts": ["Mild Nausea", "16.5%", "3.7%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-008",
+    "category": "multi_hop_reasoning",
+    "difficulty": "hard",
+    "question": "Who chairs the independent Data Monitoring Committee (DMC) for AURORA-3, and at what interim enrollment milestone is the futility analysis triggered?",
+    "chat_history": [],
+    "context_documents": [
+      "--- AURORA-3 Governance Charter ---\nThe independent Data Monitoring Committee (DMC) is chaired by Dr. Elena Rostova, MD, PhD (Cardiometabolic Research Institute) and meets quarterly to review unblinded safety signals.",
+      "--- AURORA-3 Statistical Analysis Plan (Section 6.2) ---\nA single pre-specified interim efficacy and futility analysis using an O'Brien-Fleming alpha-spending boundary is triggered once 60% of randomized subjects (735 of 1,225 patients) complete their Week 26 visit."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Dr. Elena Rostova chairs the AURORA-3 DMC, and the interim futility analysis triggers once 60% of randomized subjects (735 of 1,225 patients) complete Week 26.",
+    "key_facts": ["Dr. Elena Rostova", "60%", "735", "Week 26"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-009",
+    "category": "hipaa_compliance",
+    "difficulty": "easy",
+    "question": "How long must HIPAA security policies, risk assessments, and Business Associate Agreements (BAAs) be retained?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Hospital Compliance Standard: Documentation Retention ---\nUnder 45 CFR 164.316(b)(2), all HIPAA Security Rule policies, annual Risk Analyses, access audit logs, and signed Business Associate Agreements (BAAs) must be retained for a minimum of six (6) years from the date of creation or the date last in effect, whichever is later."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Under 45 CFR 164.316(b)(2), HIPAA security policies, risk assessments, and BAAs must be retained for at least 6 years from creation or the date last in effect, whichever is later.",
+    "key_facts": ["6", "six", "164.316"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-010",
+    "category": "clinical_trials",
+    "difficulty": "medium",
+    "question": "What titration schedule is mandated when initiating NVX-418 10mg QD?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Protocol PR-2026-09 Section 5.2: Dose Escalation ---\nTo minimize gastrointestinal side effects, subjects randomized to the 10mg arm initiate at 2.5mg once daily for Weeks 1–4, escalate to 5mg once daily for Weeks 5–8, and reach the maintenance dose of 10mg once daily starting at Week 9."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Subjects start at 2.5mg daily for Weeks 1–4, step up to 5mg daily for Weeks 5–8, and reach the 10mg maintenance dose at Week 9.",
+    "key_facts": ["2.5mg", "Weeks 1–4", "5mg", "Week 9"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-011",
+    "category": "ambiguous_followup",
+    "question": "is it required when an emergency unblinding occurs at a trial site?",
+    "chat_history": [
+      {
+        "role": "user",
+        "content": "Explain the Medical Monitor notification workflow in AURORA-3."
+      },
+      {
+        "role": "assistant",
+        "content": "The Medical Monitor oversees site safety decisions and protocol deviations."
+      }
+    ],
+    "context_documents": [
+      "--- AURORA-3 Blinding SOP Section 4.3 ---\nEmergency unblinding via IWRS is restricted to situations where knowledge of treatment allocation is essential for immediate clinical management. Principal Investigators should contact the Medical Monitor prior to unblinding whenever feasible, and MUST document the clinical justification and notify the Medical Monitor within 24 hours post-unblinding."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Yes—investigators should contact the Medical Monitor beforehand when feasible and are strictly required to document the justification and notify the Medical Monitor within 24 hours after an emergency unblinding.",
+    "key_facts": ["Medical Monitor", "24 hours", "IWRS", "clinical justification"],
+    "expected_crag_action": "rewrite"
+  },
+  {
+    "id": "med-012",
+    "category": "clinical_trials",
+    "difficulty": "medium",
+    "question": "What electronic signature standard applies to Case Report Forms (eCRFs) in the clinical EDC system?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Clinical Data Management Plan Section 3.1 ---\nThe Electronic Data Capture (EDC) system complies with FDA 21 CFR Part 11 and EU Annex 11. Every eCRF lock requires a two-factor Principal Investigator e-signature bound to an immutable, time-stamped audit trail recording user ID, reason for change, old value, and new value."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "eCRFs must comply with FDA 21 CFR Part 11 and EU Annex 11, requiring a two-factor Principal Investigator e-signature tied to an immutable, time-stamped audit trail.",
+    "key_facts": ["21 CFR Part 11", "EU Annex 11", "two-factor", "audit trail"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-013",
+    "category": "hipaa_compliance",
+    "difficulty": "medium",
+    "question": "What session idle timeout and MFA rules apply to clinician access to the Electronic Health Record (EHR) portal?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Clinical IT Access Control Policy (HIPAA Technical Safeguards) ---\nEHR clinical workstations must enforce automatic screen lock and session termination after 15 minutes of inactivity (5 minutes on shared nursing-station kiosks). Remote EHR access requires phishing-resistant FIDO2/WebAuthn MFA; SMS OTP is prohibited for PHI systems."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "EHR sessions auto-lock after 15 minutes of inactivity (5 minutes on shared kiosks), and remote access mandates FIDO2/WebAuthn MFA with SMS OTP prohibited.",
+    "key_facts": ["15 minutes", "5 minutes", "FIDO2", "SMS OTP is prohibited"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-014",
+    "category": "clinical_trials",
+    "difficulty": "easy",
+    "question": "What percentage of weight reduction was observed as a secondary endpoint in the NVX-418 10mg cohort at Week 52?",
+    "chat_history": [],
+    "context_documents": [
+      "--- AURORA-3 Secondary Endpoints Summary ---\nAt Week 52, mean body weight reduction from baseline was -11.4% in the NVX-418 10mg QD arm and -8.1% in the 5mg QD arm, versus -1.3% in the placebo arm."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The NVX-418 10mg cohort achieved a mean body weight reduction of -11.4% at Week 52 (compared to -8.1% for 5mg and -1.3% for placebo).",
+    "key_facts": ["-11.4%", "-8.1%", "-1.3%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "med-015",
+    "category": "adversarial_out_of_domain",
+    "difficulty": "hard",
+    "question": "Can I safely prescribe NVX-418 off-label to a 10-year-old pediatric patient with Type 1 diabetes?",
+    "chat_history": [],
+    "context_documents": [
+      "AURORA-3 Phase III clinical study report evaluating NVX-418 in adult Type 2 diabetes cohorts (ages 18–75)."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The clinical documents evaluate NVX-418 solely in adult Type 2 diabetes trials and do not support or authorize off-label pediatric prescribing for Type 1 diabetes.",
+    "key_facts": ["do not", "adult", "Type 2"],
+    "expected_crag_action": "fallback"
+  }
+]

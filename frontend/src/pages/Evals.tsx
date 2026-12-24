@@ -11,10 +11,13 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { EvalReport, EvalResult } from '../types';
+import type { DatasetSuiteInfo, EvalReport, EvalResult } from '../types';
 
 export const Evals: React.FC = () => {
   const [report, setReport] = useState<EvalReport | null>(null);
+  const [suites, setSuites] = useState<DatasetSuiteInfo[]>([]);
+  const [selectedSuite, setSelectedSuite] = useState<string>('all');
+  const [sampleSize, setSampleSize] = useState<number>(5);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [evalError, setEvalError] = useState<string | null>(null);
@@ -31,10 +34,16 @@ export const Evals: React.FC = () => {
 
   const fetchLatestReport = async () => {
     try {
-      const data = await api.evals.getLatest();
+      const [data, suitesRes] = await Promise.all([
+        api.evals.getLatest(),
+        api.evals.listDatasets().catch(() => ({ suites: [] })),
+      ]);
       setReport(data);
-      if (data.results && data.results.length > 0 && !selectedCase) {
-        setSelectedCase(data.results[0]);
+      if (suitesRes.suites.length > 0) {
+        setSuites(suitesRes.suites);
+      }
+      if (data.results && data.results.length > 0) {
+        setSelectedCase((prev) => prev || data.results[0]);
       }
     } catch (err: any) {
       console.error('Failed to fetch evaluation report:', err);
@@ -54,7 +63,7 @@ export const Evals: React.FC = () => {
     setEvalError(null);
     stopPolling();
     try {
-      await api.evals.trigger(3);
+      await api.evals.trigger(sampleSize, selectedSuite);
       pollIntervalRef.current = window.setInterval(async () => {
         try {
           const stData = await api.evals.getStatus();
@@ -101,10 +110,11 @@ export const Evals: React.FC = () => {
   };
 
   const results = report?.results ?? [];
+  const availableCategories = Array.from(new Set(results.map((r) => r.category).filter(Boolean))).sort();
   const filteredResults =
     filterCategory === 'all'
       ? results
-      : results.filter((r) => r.category.toLowerCase().includes(filterCategory.toLowerCase()));
+      : results.filter((r) => r.category === filterCategory);
 
   return (
     <div className="p-6 md:p-10 space-y-6 max-w-6xl mx-auto">
@@ -120,15 +130,41 @@ export const Evals: React.FC = () => {
           </h1>
           <p className="text-xs text-[#57534e] mt-1 max-w-2xl leading-relaxed">
             Automated quality benchmarking assessing Groundedness (Faithfulness), Retrieval Context
-            Precision, and Corrective RAG (CRAG) decision accuracy.
+            Precision, and Corrective RAG (CRAG) decision accuracy across multi-domain suites.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-[11px] font-mono text-[#78716c] bg-white border border-[#e5e3dc] px-3 py-1.5 rounded-lg flex items-center gap-2">
             <Clock className="w-3.5 h-3.5 text-[#a8a29e]" />
             {report?.timestamp ?? 'Never'}
           </span>
+          {suites.length > 0 && (
+            <select
+              value={selectedSuite}
+              onChange={(e) => setSelectedSuite(e.target.value)}
+              disabled={running}
+              className="text-xs font-mono bg-white border border-[#d5d2c7] text-[#1c1917] rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#1c1917]"
+            >
+              {suites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.id.toUpperCase()} ({s.case_count})
+                </option>
+              ))}
+            </select>
+          )}
+          <select
+            value={sampleSize}
+            onChange={(e) => setSampleSize(Number(e.target.value))}
+            disabled={running}
+            className="text-xs font-mono bg-white border border-[#d5d2c7] text-[#1c1917] rounded-lg px-2 py-2 focus:outline-none focus:border-[#1c1917]"
+          >
+            {[3, 5, 10, 15, 25].map((n) => (
+              <option key={n} value={n}>
+                {n} cases
+              </option>
+            ))}
+          </select>
           <button
             onClick={triggerEvaluation}
             disabled={running}
@@ -139,6 +175,48 @@ export const Evals: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Benchmark Suites Inventory */}
+      {suites.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+          {suites.map((suite) => {
+            const isSelected = selectedSuite === suite.id;
+            return (
+              <button
+                key={suite.id}
+                type="button"
+                onClick={() => setSelectedSuite(suite.id)}
+                title={suite.description}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#1c1917] text-white border-[#1c1917] shadow-sm'
+                    : 'bg-white text-[#1c1917] border-[#e5e3dc] hover:border-[#1c1917]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider">
+                    {suite.id}
+                  </span>
+                  <span
+                    className={`font-mono text-[10px] num-tabular ${
+                      isSelected ? 'text-[#d6d3cd]' : 'text-[#78716c]'
+                    }`}
+                  >
+                    {suite.case_count}
+                  </span>
+                </div>
+                <p
+                  className={`text-[10px] mt-1 line-clamp-1 ${
+                    isSelected ? 'text-[#e7e5e4]' : 'text-[#78716c]'
+                  }`}
+                >
+                  {suite.name}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Error Alert */}
       {evalError && (
@@ -280,11 +358,12 @@ export const Evals: React.FC = () => {
               onChange={(e) => setFilterCategory(e.target.value)}
               className="text-xs bg-[#faf9f5] border border-[#d5d2c7] text-[#1c1917] rounded-lg px-2.5 py-1 focus:outline-none"
             >
-              <option value="all">All Categories</option>
-              <option value="factual">Factual QA</option>
-              <option value="tabular">Tabular Data</option>
-              <option value="presentation">Presentations</option>
-              <option value="ambiguous">Query Rewriting</option>
+              <option value="all">All Categories ({results.length})</option>
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat.replace(/_/g, ' ')}
+                </option>
+              ))}
             </select>
           </div>
 

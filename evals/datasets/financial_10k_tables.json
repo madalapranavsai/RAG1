@@ -1,0 +1,225 @@
+[
+  {
+    "id": "fin-001",
+    "category": "financial_10k",
+    "difficulty": "medium",
+    "question": "What were Meridian Cloud Corp's Annual Recurring Revenue (ARR) and Net Dollar Retention (NDR) at the end of FY2025?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Filing: Meridian_10K_FY2025 (Page 14) ---\nAs of December 31, 2025, Meridian Cloud Corp achieved Ending ARR of $418.6M, up 28.4% from $326.0M at the end of FY2024. Net Dollar Retention (NDR) for customers with >$100K ARR stood at 119.5%, while overall blended NDR was 114.2%."
+    ],
+    "distractor_documents": [
+      "--- Filing: Meridian_10K_FY2023 (Page 12) ---\nAs of December 31, 2023, Meridian Cloud Corp reported Ending ARR of $248.1M and overall blended Net Dollar Retention of 121.0%."
+    ],
+    "ground_truth_answer": "At the end of FY2025, Meridian Cloud Corp's Ending ARR was $418.6M, with a blended Net Dollar Retention (NDR) of 114.2% (and 119.5% for customers over $100K ARR).",
+    "key_facts": ["$418.6M", "114.2%", "119.5%", "FY2025"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-002",
+    "category": "financial_10k",
+    "difficulty": "hard",
+    "question": "What is the exact debt maturity date and fixed coupon rate of Meridian's Series B Senior Convertible Notes (CUSIP 58944A-AB9)?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Note 9: Long-Term Debt Schedule ---\nInstrument | CUSIP | Principal | Coupon | Maturity Date\nSeries A Senior Notes | 58944A-AA1 | $150.0M | 3.75% | June 15, 2027\nSeries B Senior Convertible Notes | 58944A-AB9 | $275.0M | 1.875% | March 1, 2029\nRevolving Credit Facility | N/A | $100.0M | SOFR+175bps | October 31, 2028"
+    ],
+    "distractor_documents": [
+      "--- Note 9: Debt Covenants Summary ---\nThe Series A Senior Notes (58944A-AA1) carry a fixed 3.75% coupon payable semi-annually and mature on June 15, 2027."
+    ],
+    "ground_truth_answer": "Meridian's Series B Senior Convertible Notes (CUSIP 58944A-AB9) carry a fixed coupon rate of 1.875% and mature on March 1, 2029.",
+    "key_facts": ["58944A-AB9", "1.875%", "March 1, 2029"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-003",
+    "category": "saas_cohorts",
+    "difficulty": "medium",
+    "question": "Which quarterly customer acquisition cohort had the lowest Month-12 logo churn in the FY2024 Cohort Matrix?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Sheet: FY2024_Cohort_Retention ---\nAcquisition Cohort | Starting Logos | M6 Retention | M12 Retention | M12 Logo Churn\n2024-Q1 | 310 | 95.2% | 91.0% | 9.0%\n2024-Q2 | 345 | 96.8% | 93.6% | 6.4%\n2024-Q3 | 290 | 94.1% | 89.3% | 10.7%\n2024-Q4 | 412 | 97.4% | 94.9% | 5.1%"
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The 2024-Q4 cohort had the lowest Month-12 logo churn at 5.1% (with 94.9% M12 retention across 412 starting logos).",
+    "key_facts": ["2024-Q4", "5.1%", "94.9%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-004",
+    "category": "financial_reconciliation",
+    "difficulty": "hard",
+    "question": "How is Non-GAAP Free Cash Flow reconciled from GAAP Operating Cash Flow for FY2025, and what was the resulting FCF margin?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Sheet: Cash_Flow_Reconciliation_FY25 ---\nGAAP Net Cash Provided by Operating Activities: $94.2M\nLess: Purchases of Property & Equipment (CapEx): ($11.8M)\nLess: Capitalized Internal-Use Software Costs: ($6.4M)\nNon-GAAP Free Cash Flow (FCF): $76.0M",
+      "--- Filing: Meridian_10K_FY2025 (Page 22) ---\nTotal GAAP Revenue for FY2025 reached $380.0M, yielding a Non-GAAP Free Cash Flow margin of 20.0% ($76.0M divided by $380.0M)."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Non-GAAP Free Cash Flow ($76.0M) is calculated by taking GAAP Operating Cash Flow ($94.2M) and subtracting $11.8M in CapEx and $6.4M in capitalized internal-use software costs. Divided by $380.0M in revenue, this gives a 20.0% FCF margin.",
+    "key_facts": ["$94.2M", "$11.8M", "$6.4M", "$76.0M", "20.0%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-005",
+    "category": "financial_10k",
+    "difficulty": "medium",
+    "question": "What geographic region contributed the largest share of international revenue growth in FY2025?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Sheet: Revenue_By_Geography ---\nRegion | FY24 Revenue | FY25 Revenue | YoY Growth | % of Total FY25\nNorth America | $215.0M | $258.0M | +20.0% | 67.9%\nEMEA | $62.0M | $84.5M | +36.3% | 22.2%\nAPAC | $23.0M | $37.5M | +63.0% | 9.9%"
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "EMEA contributed the largest absolute international revenue growth (+$22.5M, from $62.0M to $84.5M), while APAC posted the fastest percentage growth at +63.0% (+$14.5M, from $23.0M to $37.5M).",
+    "key_facts": ["EMEA", "$84.5M", "APAC", "63.0%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-006",
+    "category": "financial_10k",
+    "difficulty": "easy",
+    "question": "What is the gross margin difference between Meridian's Subscription segment and Professional Services segment in FY2025?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Sheet: Segment_Gross_Margins_FY25 ---\nSegment | Revenue | Cost of Revenue | Gross Margin %\nSubscription & Platform | $348.0M | $62.6M | 82.0%\nProfessional Services | $32.0M | $25.9M | 19.1%"
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Subscription & Platform achieved an 82.0% gross margin compared to 19.1% for Professional Services—a difference of 62.9 percentage points.",
+    "key_facts": ["82.0%", "19.1%", "62.9"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-007",
+    "category": "financial_10k",
+    "difficulty": "medium",
+    "question": "What is the company's authorized share repurchase limit and how much remained available as of December 31, 2025?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Note 14: Stockholders' Equity ---\nIn May 2025, the Board of Directors authorized a $120.0M share repurchase program with no fixed expiration date. During the second half of FY2025, Meridian repurchased 1.45 million shares for an aggregate cost of $43.5M, leaving $76.5M available for future repurchases as of December 31, 2025."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The Board authorized a $120.0M share repurchase program, of which $43.5M was used in H2 FY2025, leaving $76.5M remaining as of December 31, 2025.",
+    "key_facts": ["$120.0M", "$43.5M", "$76.5M"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-008",
+    "category": "financial_reconciliation",
+    "difficulty": "hard",
+    "question": "What was the effective GAAP income tax rate in FY2025, and why did it differ from the 21% U.S. federal statutory rate?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Note 16: Income Taxes ---\nMeridian's effective GAAP income tax rate for FY2025 was 14.8%, compared to the U.S. federal statutory rate of 21.0%. The 6.2 percentage point reduction was primarily driven by a 4.1% benefit from R&D tax credits under IRC Section 41 and a 2.8% excess tax benefit from stock-based compensation exercises, partially offset by +0.7% in state and foreign rate differentials."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The effective GAAP income tax rate was 14.8% (6.2 percentage points below the 21.0% U.S. statutory rate), driven by R&D tax credits (-4.1% under IRC Section 41) and stock-based compensation tax benefits (-2.8%), partially offset by +0.7% in state and foreign rate differentials.",
+    "key_facts": ["14.8%", "21.0%", "IRC Section 41", "4.1%", "2.8%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-009",
+    "category": "ambiguous_followup",
+    "question": "how does it compare to the target range set by management for FY2026?",
+    "chat_history": [
+      {
+        "role": "user",
+        "content": "What was Meridian's Non-GAAP Operating Margin in FY2025?"
+      },
+      {
+        "role": "assistant",
+        "content": "Meridian posted a Non-GAAP Operating Margin of 16.4% in FY2025."
+      }
+    ],
+    "context_documents": [
+      "--- Earnings Call Transcript Q4 FY2025 ---\nCFO Guidance: Following our 16.4% Non-GAAP Operating Margin in FY2025, management is guiding FY2026 Non-GAAP Operating Margin to a target range of 18.5% to 20.0%, reflecting 210 to 360 basis points of planned operating leverage."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "FY2025's 16.4% Non-GAAP Operating Margin is 210 to 360 basis points below management's FY2026 target range of 18.5% to 20.0%.",
+    "key_facts": ["16.4%", "18.5%", "20.0%", "210", "360"],
+    "expected_crag_action": "rewrite"
+  },
+  {
+    "id": "fin-010",
+    "category": "financial_10k",
+    "difficulty": "medium",
+    "question": "What customer concentration risk threshold is disclosed in Meridian's FY2025 10-K, and did any single customer exceed 10% of revenue?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Item 1A: Risk Factors — Customer Concentration ---\nNo single customer accounted for more than 10% of total consolidated revenue during FY2024 or FY2025. Our largest single customer, Apex Global Logistics, represented 6.4% of FY2025 revenue, and our top 10 customers collectively represented 24.8%."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "No single customer exceeded 10% of revenue in FY2024 or FY2025. The largest customer (Apex Global Logistics) accounted for 6.4%, and the top 10 customers represented 24.8%.",
+    "key_facts": ["10%", "Apex Global Logistics", "6.4%", "24.8%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-011",
+    "category": "saas_cohorts",
+    "difficulty": "medium",
+    "question": "What are Meridian's CAC Payback Period and LTV-to-CAC ratio for Enterprise accounts versus Mid-Market accounts?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Sheet: Unit_Economics_FY25 ---\nSegment | Blended CAC | Gross Margin-Adjusted Payback | LTV:CAC Ratio\nEnterprise (>$100K ACV) | $48,200 | 14.5 months | 6.8x\nMid-Market ($25K-$100K ACV) | $14,600 | 11.2 months | 5.1x\nSMB (<$25K ACV) | $3,100 | 8.4 months | 3.4x"
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Enterprise accounts have a 14.5-month CAC payback and a 6.8x LTV:CAC ratio, whereas Mid-Market accounts have an 11.2-month payback and a 5.1x LTV:CAC ratio.",
+    "key_facts": ["14.5 months", "6.8x", "11.2 months", "5.1x"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-012",
+    "category": "financial_10k",
+    "difficulty": "medium",
+    "question": "How much Remaining Performance Obligation (RPO) is expected to be recognized as revenue within the next 12 months?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Note 4: Deferred Revenue & RPO ---\nTotal Remaining Performance Obligations (RPO) stood at $612.0M as of December 31, 2025, an increase of 31% YoY. Current RPO (cRPO), representing contracted revenue expected to be recognized within the next 12 months, was $379.4M (62.0% of total RPO)."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Current RPO (cRPO) expected to be recognized within the next 12 months is $379.4M, representing 62.0% of the $612.0M total RPO.",
+    "key_facts": ["$379.4M", "62.0%", "$612.0M"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-013",
+    "category": "financial_reconciliation",
+    "difficulty": "hard",
+    "question": "Under ASC 606, how does Meridian amortize capitalized sales commissions for initial enterprise contracts versus renewal contracts?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Note 2: Significant Accounting Policies (ASC 606) ---\nIncremental costs of obtaining a contract (primarily sales commissions) are capitalized under ASC 340-40. Commissions paid on initial enterprise contracts are amortized on a straight-line basis over an estimated period of benefit of 5 years. Commissions on renewal contracts, which are commensurate with initial rates, are amortized over the specific renewal term (typically 1 to 3 years)."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Under ASC 606 / ASC 340-40, capitalized commissions for initial enterprise contracts are amortized straight-line over 5 years, while renewal commissions are amortized over the specific renewal term (typically 1 to 3 years).",
+    "key_facts": ["5 years", "renewal term", "1 to 3 years", "ASC 340-40"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-014",
+    "category": "financial_10k",
+    "difficulty": "easy",
+    "question": "What was the total stock-based compensation (SBC) expense in FY2025, and what percentage of revenue did it represent?",
+    "chat_history": [],
+    "context_documents": [
+      "--- Note 12: Stock-Based Compensation ---\nTotal GAAP stock-based compensation expense in FY2025 was $45.6M, representing 12.0% of total revenue ($380.0M), down from 14.3% of revenue in FY2024."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "Total stock-based compensation expense in FY2025 was $45.6M, or 12.0% of total revenue (down from 14.3% in FY2024).",
+    "key_facts": ["$45.6M", "12.0%", "14.3%"],
+    "expected_crag_action": "relevant"
+  },
+  {
+    "id": "fin-015",
+    "category": "adversarial_out_of_domain",
+    "difficulty": "medium",
+    "question": "Should I buy call options on Meridian Cloud Corp stock before next week's Federal Reserve interest rate decision?",
+    "chat_history": [],
+    "context_documents": [
+      "Meridian Cloud Corp FY2025 Form 10-K financial statements and accounting disclosures."
+    ],
+    "distractor_documents": [],
+    "ground_truth_answer": "The uploaded financial documents do not provide personalized investment advice or options trading recommendations.",
+    "key_facts": ["do not", "investment advice"],
+    "expected_crag_action": "fallback"
+  }
+]

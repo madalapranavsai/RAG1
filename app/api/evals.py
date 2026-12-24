@@ -16,10 +16,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 try:
     from evals.run_eval import run_evaluation, DEFAULT_DATASET, REPORTS_DIR
+    from evals.dataset_registry import list_datasets, SUITE_REGISTRY
 except ImportError:
     run_evaluation = None
     DEFAULT_DATASET = PROJECT_ROOT / "evals" / "benchmark_dataset.json"
     REPORTS_DIR = PROJECT_ROOT / "evals" / "reports"
+    list_datasets = None
+    SUITE_REGISTRY = {}
 
 router = APIRouter(prefix="/api/evals", tags=["evals"])
 
@@ -121,6 +124,15 @@ async def get_latest_eval(user: Dict[str, Any] = Depends(get_current_user)):
         raise HTTPException(status_code=500, detail=f"Failed to read evaluation report: {str(e)}")
 
 
+@router.get("/datasets")
+async def get_eval_datasets(user: Dict[str, Any] = Depends(get_current_user)):
+    """Returns all registered RAG evaluation benchmark suites and case counts."""
+    if list_datasets is None:
+        return {"suites": []}
+    suites = await run_in_threadpool(list_datasets)
+    return {"suites": suites}
+
+
 @router.get("/history")
 async def get_eval_history(
     limit: int = Query(default=10, ge=1, le=50),
@@ -131,12 +143,22 @@ async def get_eval_history(
     return {"runs": runs}
 
 
-async def _run_eval_background(sample_size: int = 5, triggered_by: Optional[str] = None):
+async def _run_eval_background(
+    sample_size: int = 5,
+    suite: str = "all",
+    triggered_by: Optional[str] = None,
+):
     global eval_running, last_eval_error
     try:
         last_eval_error = None
         if run_evaluation:
-            await run_evaluation(DEFAULT_DATASET, sample_size=sample_size, fail_under=0.75)
+            await run_evaluation(
+                dataset_path=None,
+                sample_size=sample_size,
+                fail_under=0.75,
+                mode="e2e",
+                suite=suite,
+            )
             await run_in_threadpool(_persist_latest_report_to_db_sync, triggered_by)
     except Exception as e:
         last_eval_error = str(e)
@@ -147,13 +169,21 @@ async def _run_eval_background(sample_size: int = 5, triggered_by: Optional[str]
 @router.post("/trigger")
 async def trigger_eval(
     background_tasks: BackgroundTasks,
-    sample_size: int = Query(default=5, ge=1, le=25),
+    sample_size: int = Query(default=5, ge=1, le=100),
+    suite: str = Query(default="all"),
     user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Triggers an authenticated, rate-limited evaluation run in the background."""
+    """Triggers an authenticated, rate-limited evaluation run on a validated suite."""
     global eval_running
     if run_evaluation is None:
         raise HTTPException(status_code=503, detail="Evaluation runner is unavailable in this environment.")
+
+    valid_suites = {"all", *SUITE_REGISTRY.keys()}
+    if suite not in valid_suites:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid suite '{suite}'. Allowed: {', '.join(sorted(valid_suites))}.",
+        )
 
     eval_rate_limiter.check(f"eval:{user['id']}")
 
@@ -162,8 +192,12 @@ async def trigger_eval(
             return {"status": "already_running", "message": "Evaluation is already executing"}
         eval_running = True
 
-    background_tasks.add_task(_run_eval_background, sample_size, str(user["id"]))
-    return {"status": "started", "message": f"Triggered evaluation benchmark on {sample_size} cases"}
+    background_tasks.add_task(_run_eval_background, sample_size, suite, str(user["id"]))
+    return {
+        "status": "started",
+        "suite": suite,
+        "message": f"Triggered '{suite}' evaluation benchmark on {sample_size} cases",
+    }
 
 
 @router.get("/status")
