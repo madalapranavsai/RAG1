@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -7,70 +7,38 @@ import {
   Clock,
   Database,
   Zap,
-  Target
+  Target,
+  AlertCircle,
 } from 'lucide-react';
-
-interface MetricSummary {
-  composite_score: number;
-  avg_faithfulness: number;
-  avg_answer_relevance: number;
-  avg_context_relevance: number;
-  avg_fact_recall: number;
-  crag_accuracy: number;
-  avg_latency_ms: number;
-}
-
-interface EvalResult {
-  id: string;
-  category: string;
-  question: string;
-  search_query: string;
-  actual_answer: string;
-  ground_truth: string;
-  crag_grade: string;
-  expected_crag: string;
-  crag_correct: boolean;
-  latency_ms: number;
-  scores: {
-    faithfulness: number;
-    answer_relevance: number;
-    context_relevance: number;
-    fact_recall: number;
-  };
-  reasoning?: {
-    faithfulness?: string;
-    answer_relevance?: string;
-  };
-}
-
-interface EvalReport {
-  timestamp: string;
-  sample_count: number;
-  fail_under_threshold: number;
-  passed: boolean;
-  metrics: MetricSummary;
-  results: EvalResult[];
-}
+import { api } from '../api/client';
+import type { EvalReport, EvalResult } from '../types';
 
 export const Evals: React.FC = () => {
   const [report, setReport] = useState<EvalReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
+  const [evalError, setEvalError] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [selectedCase, setSelectedCase] = useState<EvalResult | null>(null);
+  const pollIntervalRef = useRef<number | null>(null);
+
+  const stopPolling = () => {
+    if (pollIntervalRef.current !== null) {
+      window.clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+  };
 
   const fetchLatestReport = async () => {
     try {
-      const res = await fetch('/api/evals/latest');
-      if (res.ok) {
-        const data = await res.json();
-        setReport(data);
-        if (data.results && data.results.length > 0 && !selectedCase) {
-          setSelectedCase(data.results[0]);
-        }
+      const data = await api.evals.getLatest();
+      setReport(data);
+      if (data.results && data.results.length > 0 && !selectedCase) {
+        setSelectedCase(data.results[0]);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to fetch evaluation report:', err);
+      setEvalError(err?.message || 'Failed to load evaluation report.');
     } finally {
       setLoading(false);
     }
@@ -78,23 +46,35 @@ export const Evals: React.FC = () => {
 
   useEffect(() => {
     fetchLatestReport();
+    return () => stopPolling();
   }, []);
 
   const triggerEvaluation = async () => {
     setRunning(true);
+    setEvalError(null);
+    stopPolling();
     try {
-      await fetch('/api/evals/trigger?sample_size=3', { method: 'POST' });
-      const interval = setInterval(async () => {
-        const st = await fetch('/api/evals/status');
-        const stData = await st.json();
-        if (!stData.is_running) {
-          clearInterval(interval);
+      await api.evals.trigger(3);
+      pollIntervalRef.current = window.setInterval(async () => {
+        try {
+          const stData = await api.evals.getStatus();
+          if (!stData.is_running) {
+            stopPolling();
+            setRunning(false);
+            if (stData.last_error) {
+              setEvalError(stData.last_error);
+            }
+            fetchLatestReport();
+          }
+        } catch (pollErr: any) {
+          stopPolling();
           setRunning(false);
-          fetchLatestReport();
+          setEvalError(pollErr?.message || 'Failed to check evaluation status.');
         }
       }, 4000);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to trigger evaluation:', err);
+      setEvalError(err?.message || 'Failed to trigger evaluation.');
       setRunning(false);
     }
   };
@@ -159,6 +139,14 @@ export const Evals: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Error Alert */}
+      {evalError && (
+        <div className="flex items-center gap-2.5 rounded-lg bg-[#fef2f2] border border-[#fecaca] p-4 text-xs text-[#991b1b]">
+          <AlertCircle className="w-4 h-4 shrink-0 text-[#dc2626]" />
+          <span className="font-medium">{evalError}</span>
+        </div>
+      )}
 
       {/* CI Quality Certificate Banner */}
       <div
@@ -321,8 +309,12 @@ export const Evals: React.FC = () => {
                   </div>
                   <p className="text-xs font-medium text-[#292524] line-clamp-1">{tc.question}</p>
                   <div className="mt-2 flex items-center justify-between text-[10px] text-[#78716c] font-mono num-tabular">
-                    <span>Faithful: {(tc.scores.faithfulness * 100).toFixed(0)}%</span>
-                    <span>Relevance: {(tc.scores.answer_relevance * 100).toFixed(0)}%</span>
+                    <span>
+                      Faithful: {tc.scores.faithfulness != null ? `${(tc.scores.faithfulness * 100).toFixed(0)}%` : 'ERR'}
+                    </span>
+                    <span>
+                      Relevance: {tc.scores.answer_relevance != null ? `${(tc.scores.answer_relevance * 100).toFixed(0)}%` : 'ERR'}
+                    </span>
                     <span>{tc.latency_ms} ms</span>
                   </div>
                 </div>
@@ -396,7 +388,9 @@ export const Evals: React.FC = () => {
                   <div className="p-3 rounded-lg bg-[#faf9f5] border border-[#e5e3dc]">
                     <span className="text-[#78716c] text-[10px] font-mono block">Faithfulness Score</span>
                     <span className="text-sm font-mono font-bold text-[#166534] num-tabular">
-                      {(selectedCase.scores.faithfulness * 100).toFixed(0)}%
+                      {selectedCase.scores.faithfulness != null
+                        ? `${(selectedCase.scores.faithfulness * 100).toFixed(0)}%`
+                        : 'Judge Error'}
                     </span>
                     <p className="text-[11px] text-[#57534e] mt-1 italic">
                       {selectedCase.reasoning?.faithfulness || 'Verified against context chunks.'}
@@ -405,7 +399,9 @@ export const Evals: React.FC = () => {
                   <div className="p-3 rounded-lg bg-[#faf9f5] border border-[#e5e3dc]">
                     <span className="text-[#78716c] text-[10px] font-mono block">Answer Relevance</span>
                     <span className="text-sm font-mono font-bold text-[#1c1917] num-tabular">
-                      {(selectedCase.scores.answer_relevance * 100).toFixed(0)}%
+                      {selectedCase.scores.answer_relevance != null
+                        ? `${(selectedCase.scores.answer_relevance * 100).toFixed(0)}%`
+                        : 'Judge Error'}
                     </span>
                     <p className="text-[11px] text-[#57534e] mt-1 italic">
                       {selectedCase.reasoning?.answer_relevance || 'Response completeness scored against gold standard.'}

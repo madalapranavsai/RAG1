@@ -1,7 +1,7 @@
-import os
 import re
 import sys
 import json
+import math
 import time
 import argparse
 import asyncio
@@ -11,83 +11,295 @@ from typing import Dict, Any, List, Optional
 # Ensure parent directory is in sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.services.llm import get_gemini_llm
+from app.core.config import settings
+from app.services.chunker import chunk_sections
+from app.services.embeddings import generate_embeddings, generate_embedding
+from app.services.reranker import rerank_chunks
 from app.graphs.rag_graph import (
     rewrite_query_node,
     grade_documents_node,
+    transform_query_node,
+    decide_to_generate,
     format_context_node,
     generate_node,
-    RAGState
 )
 from app.services.evaluator import (
     evaluate_faithfulness,
     evaluate_answer_relevance,
     evaluate_context_relevance,
-    evaluate_fact_recall
+    evaluate_fact_recall,
 )
 
 REPORTS_DIR = Path(__file__).resolve().parent / "reports"
 DEFAULT_DATASET = Path(__file__).resolve().parent / "benchmark_dataset.json"
 
 
-async def evaluate_single_sample(item: Dict[str, Any]) -> Dict[str, Any]:
-    """Runs a single golden benchmark test case through the RAG pipeline and scores it."""
+def _cosine_similarity(a: List[float], b: List[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
+def _tokenize(text: str) -> List[str]:
+    return re.findall(r"[a-zA-Z0-9]{2,}", text.lower())
+
+
+class InMemoryHybridCorpus:
+    """
+    Mirrors DocuMind's production ingestion + hybrid retrieval (dense cosine + BM25 RRF)
+    + cross-encoder reranking over the full benchmark dataset so evals test real retrieval,
+    not mocked oracle chunks.
+    """
+
+    def __init__(self, dataset: List[Dict[str, Any]]):
+        self.chunks: List[Dict[str, Any]] = []
+        self.doc_freq: Dict[str, int] = {}
+        self.avg_doc_len: float = 1.0
+
+        all_sections: List[Dict[str, Any]] = []
+        for item in dataset:
+            tc_id = str(item.get("id", "unknown"))
+            category = str(item.get("category", "document"))
+            for idx, doc_text in enumerate(item.get("context_documents", []), 1):
+                if not str(doc_text).strip():
+                    continue
+                all_sections.append(
+                    {
+                        "text": str(doc_text),
+                        "source_page": idx,
+                        "source_label": f"{tc_id} · Passage {idx}",
+                        "tc_id": tc_id,
+                        "category": category,
+                    }
+                )
+
+        # Chunk using real production chunk_sections
+        chunk_counter = 0
+        for sec in all_sections:
+            split_chunks = chunk_sections(
+                [sec],
+                chunk_size=settings.CHUNK_SIZE,
+                chunk_overlap=settings.CHUNK_OVERLAP,
+            )
+            for sc in split_chunks:
+                tokens = _tokenize(sc["content"])
+                self.chunks.append(
+                    {
+                        "id": f"corpus-{chunk_counter}",
+                        "document_id": sec["tc_id"],
+                        "document_title": f"{sec['category']} ({sec['tc_id']})",
+                        "content": sc["content"],
+                        "source_page": sc.get("source_page"),
+                        "source_label": sc.get("source_label"),
+                        "tokens": tokens,
+                    }
+                )
+                for term in set(tokens):
+                    self.doc_freq[term] = self.doc_freq.get(term, 0) + 1
+                chunk_counter += 1
+
+        if self.chunks:
+            self.avg_doc_len = sum(len(c["tokens"]) for c in self.chunks) / len(self.chunks)
+            embeddings = generate_embeddings([c["content"] for c in self.chunks])
+            for chunk, emb in zip(self.chunks, embeddings):
+                chunk["embedding"] = emb
+
+    def _bm25_score(self, query_tokens: List[str], chunk_tokens: List[str], k1: float = 1.5, b: float = 0.75) -> float:
+        if not query_tokens or not chunk_tokens:
+            return 0.0
+        n_docs = len(self.chunks)
+        doc_len = len(chunk_tokens)
+        tf_map: Dict[str, int] = {}
+        for t in chunk_tokens:
+            tf_map[t] = tf_map.get(t, 0) + 1
+
+        score = 0.0
+        for term in set(query_tokens):
+            tf = tf_map.get(term, 0)
+            if tf == 0:
+                continue
+            df = self.doc_freq.get(term, 0)
+            idf = math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
+            denom = tf + k1 * (1.0 - b + b * (doc_len / max(self.avg_doc_len, 1.0)))
+            score += idf * ((tf * (k1 + 1.0)) / denom)
+        return score
+
+    def retrieve(
+        self,
+        query: str,
+        match_threshold: float = 0.15,
+        top_k: int = 5,
+        candidate_k: int = 15,
+        use_reranker: bool = True,
+    ) -> List[Dict[str, Any]]:
+        if not self.chunks or not query.strip():
+            return []
+
+        q_emb = generate_embedding(query)
+        q_tokens = _tokenize(query)
+
+        # Dense semantic ranking
+        sem_scored = []
+        for idx, c in enumerate(self.chunks):
+            sim = _cosine_similarity(q_emb, c["embedding"])
+            if sim > match_threshold:
+                sem_scored.append((idx, sim))
+        sem_scored.sort(key=lambda x: x[1], reverse=True)
+        sem_rank_map = {idx: rank for rank, (idx, _) in enumerate(sem_scored[: max(candidate_k * 2, 20)], 1)}
+        sim_map = {idx: sim for idx, sim in sem_scored}
+
+        # BM25 lexical ranking
+        bm25_scored = []
+        for idx, c in enumerate(self.chunks):
+            b_score = self._bm25_score(q_tokens, c["tokens"])
+            if b_score > 0:
+                bm25_scored.append((idx, b_score))
+        bm25_scored.sort(key=lambda x: x[1], reverse=True)
+        bm25_rank_map = {idx: rank for rank, (idx, _) in enumerate(bm25_scored[: max(candidate_k * 2, 20)], 1)}
+
+        # Reciprocal Rank Fusion (RRF)
+        rrf_k = 60
+        candidate_indices = set(sem_rank_map.keys()) | set(bm25_rank_map.keys())
+        fused = []
+        for idx in candidate_indices:
+            rrf = (1.0 / (rrf_k + sem_rank_map[idx]) if idx in sem_rank_map else 0.0) + (
+                1.0 / (rrf_k + bm25_rank_map[idx]) if idx in bm25_rank_map else 0.0
+            )
+            c = self.chunks[idx]
+            fused.append(
+                {
+                    "id": c["id"],
+                    "document_id": c["document_id"],
+                    "document_title": c["document_title"],
+                    "content": c["content"],
+                    "source_page": c["source_page"],
+                    "source_label": c["source_label"],
+                    "similarity": round(sim_map.get(idx, 0.0), 4),
+                    "rrf_score": round(rrf, 5),
+                    "retrieval_mode": "hybrid",
+                }
+            )
+
+        fused.sort(key=lambda x: (x["rrf_score"], x["similarity"]), reverse=True)
+        top_candidates = fused[:candidate_k]
+
+        return rerank_chunks(query, top_candidates, top_k=top_k, enabled=use_reranker)
+
+
+def _mean_valid(values: List[Optional[float]]) -> float:
+    valid = [v for v in values if v is not None]
+    if not valid:
+        return 0.0
+    return sum(valid) / len(valid)
+
+
+async def evaluate_single_sample(
+    item: Dict[str, Any],
+    corpus: Optional[InMemoryHybridCorpus] = None,
+) -> Dict[str, Any]:
+    """
+    Runs a single golden benchmark test case through the CRAG pipeline and scores it.
+    When `corpus` is provided (e2e mode), executes real hybrid retrieval + reranking
+    across the entire multi-document benchmark corpus instead of injecting oracle chunks.
+    """
     start_time = time.perf_counter()
+    tc_id = str(item.get("id", "unknown"))
     question = item["question"]
     history = item.get("chat_history", [])
-    context_docs = item.get("context_documents", [])
+    gold_docs = item.get("context_documents", [])
     expected_crag = item.get("expected_crag_action", "relevant")
     ground_truth = item.get("ground_truth_answer", "")
     key_facts = item.get("key_facts", [])
 
-    # 1. State setup
-    chunks = [
-        {"id": f"mock-{i}", "content": doc, "similarity": 0.88}
-        for i, doc in enumerate(context_docs)
-    ]
     state: Dict[str, Any] = {
         "query": question,
         "chat_history": history,
-        "retrieved_chunks": chunks,
         "rewrite_count": 0,
         "workspace_id": "eval-workspace",
-        "chat_id": "eval-chat"
+        "chat_id": "eval-chat",
+        "retrieval_mode": "hybrid" if corpus is not None else "oracle",
+        "reranked": bool(corpus is not None and settings.ENABLE_RERANKER),
     }
 
-    # 2. Query Rewriting (if history present)
-    rewrite_res = rewrite_query_node(state)
-    state.update(rewrite_res)
+    # 1. Conversational Query Rewriting
+    state.update(rewrite_query_node(state))
 
-    # 3. Grade Retrieval (CRAG)
-    grade_res = grade_documents_node(state)
-    state.update(grade_res)
+    # 2. Retrieve (real hybrid + rerank in e2e mode; oracle chunks in oracle mode)
+    def _do_retrieve(search_q: str) -> List[Dict[str, Any]]:
+        if corpus is not None:
+            return corpus.retrieve(
+                search_q,
+                match_threshold=0.15,
+                top_k=settings.RETRIEVAL_FINAL_K,
+                candidate_k=settings.RETRIEVAL_CANDIDATE_K,
+                use_reranker=settings.ENABLE_RERANKER,
+            )
+        return [
+            {
+                "id": f"oracle-{i}",
+                "document_id": tc_id,
+                "document_title": f"{item.get('category', 'doc')} ({tc_id})",
+                "content": doc,
+                "similarity": 0.88,
+            }
+            for i, doc in enumerate(gold_docs)
+        ]
+
+    state["retrieved_chunks"] = _do_retrieve(state.get("search_query", question))
+
+    # 3. Grade Retrieval (CRAG) + optional transform_query retry loop
+    state.update(grade_documents_node(state))
+    if decide_to_generate(state) == "transform_query":
+        state.update(transform_query_node(state))
+        state["retrieved_chunks"] = _do_retrieve(state.get("search_query", question))
+        state.update(grade_documents_node(state))
+
     actual_grade = state.get("retrieval_grade", "relevant")
+    used_chunks = state.get("filtered_chunks") if state.get("filtered_chunks") is not None else state.get("retrieved_chunks", [])
+    used_contexts = [str(c.get("content", "")) for c in used_chunks]
 
-    # 4. Format Context
-    fmt_res = format_context_node(state)
-    state.update(fmt_res)
+    # Compute Retrieval Recall@k (did retrieval surface at least one passage from this test case?)
+    if expected_crag == "fallback" or not gold_docs:
+        retrieval_recall = 1.0
+    else:
+        retrieved_doc_ids = {str(c.get("document_id")) for c in state.get("retrieved_chunks", [])}
+        retrieval_recall = 1.0 if tc_id in retrieved_doc_ids else 0.0
 
-    # 5. Generate Response
-    gen_res = generate_node(state)
-    state.update(gen_res)
+    # 4. Format Context & Generate Response
+    state.update(format_context_node(state))
+    state.update(generate_node(state))
 
     answer = state.get("response_text", "")
     latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
-    # 6. LLM-as-a-Judge RAG Triad Evaluations
-    faithfulness_res = await evaluate_faithfulness(question, context_docs, answer)
+    # 5. Strict LLM-as-a-Judge RAG Triad Evaluations (evaluated on ACTUALLY RETRIEVED context)
+    eval_context = used_contexts if used_contexts else gold_docs
+    faithfulness_res = await evaluate_faithfulness(question, eval_context, answer)
     relevance_res = await evaluate_answer_relevance(question, ground_truth, answer)
-    context_rel_res = await evaluate_context_relevance(question, context_docs)
+    context_rel_res = await evaluate_context_relevance(question, used_contexts)
     fact_recall = evaluate_fact_recall(key_facts, answer)
 
+    judge_errors = [
+        err
+        for err in (
+            faithfulness_res.get("error"),
+            relevance_res.get("error"),
+            context_rel_res.get("error"),
+        )
+        if err
+    ]
+
     crag_matched = (
-        (expected_crag == "relevant" and actual_grade == "relevant") or
-        (expected_crag == "rewrite" and state.get("rewrite_count", 0) > 0) or
-        (expected_crag == "fallback" and actual_grade == "not_relevant")
+        (expected_crag == "relevant" and actual_grade == "relevant")
+        or (expected_crag == "rewrite" and (state.get("rewrite_count", 0) > 0 or state.get("search_query") != question))
+        or (expected_crag == "fallback" and actual_grade == "not_relevant")
     )
 
     return {
-        "id": item.get("id"),
+        "id": tc_id,
         "category": item.get("category"),
         "question": question,
         "search_query": state.get("search_query", question),
@@ -97,32 +309,41 @@ async def evaluate_single_sample(item: Dict[str, Any]) -> Dict[str, Any]:
         "expected_crag": expected_crag,
         "crag_correct": crag_matched,
         "latency_ms": latency_ms,
+        "judge_errors": judge_errors,
         "scores": {
             "faithfulness": faithfulness_res["score"],
             "answer_relevance": relevance_res["score"],
             "context_relevance": context_rel_res["score"],
-            "fact_recall": fact_recall
+            "fact_recall": fact_recall,
+            "retrieval_recall": retrieval_recall,
         },
         "reasoning": {
             "faithfulness": faithfulness_res.get("reasoning", ""),
-            "answer_relevance": relevance_res.get("reasoning", "")
-        }
+            "answer_relevance": relevance_res.get("reasoning", ""),
+        },
     }
 
 
-async def run_evaluation(dataset_path: Path, sample_size: Optional[int] = None, fail_under: float = 0.75):
+async def run_evaluation(
+    dataset_path: Path,
+    sample_size: Optional[int] = None,
+    fail_under: float = 0.75,
+    mode: str = "e2e",
+):
     """Executes the evaluation suite across the golden dataset and writes report."""
-    print(f"\n========================================================")
-    print(f"  DocuMind Production CI RAG Triad Evaluator")
-    print(f"========================================================")
+    print("\n========================================================")
+    print(f"  DocuMind Production CI RAG Triad Evaluator ({mode.upper()} MODE)")
+    print("========================================================")
     print(f"Dataset: {dataset_path}")
 
     with open(dataset_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+        full_dataset = json.load(f)
 
-    if sample_size and sample_size < len(data):
-        data = data[:sample_size]
+    corpus = InMemoryHybridCorpus(full_dataset) if mode == "e2e" else None
+    if corpus is not None:
+        print(f"Indexed {len(corpus.chunks)} real chunks across {len(full_dataset)} benchmark documents (chunk_size={settings.CHUNK_SIZE}, reranker={settings.ENABLE_RERANKER}).")
 
+    data = full_dataset[:sample_size] if (sample_size and sample_size < len(full_dataset)) else full_dataset
     print(f"Running evaluation on {len(data)} golden benchmark cases...\n")
 
     results: List[Dict[str, Any]] = []
@@ -131,7 +352,7 @@ async def run_evaluation(dataset_path: Path, sample_size: Optional[int] = None, 
         sample_eval = None
         for attempt in range(3):
             try:
-                sample_eval = await evaluate_single_sample(item)
+                sample_eval = await evaluate_single_sample(item, corpus=corpus)
                 break
             except Exception as e:
                 err_str = str(e)
@@ -147,41 +368,49 @@ async def run_evaluation(dataset_path: Path, sample_size: Optional[int] = None, 
         if sample_eval:
             results.append(sample_eval)
             s = sample_eval["scores"]
-            print(f" Done! Faithfulness: {s['faithfulness']:.2f} | Relevance: {s['answer_relevance']:.2f} | Latency: {sample_eval['latency_ms']}ms")
+            f_str = f"{s['faithfulness']:.2f}" if s["faithfulness"] is not None else "ERR"
+            r_str = f"{s['answer_relevance']:.2f}" if s["answer_relevance"] is not None else "ERR"
+            print(
+                f" Done! Faithfulness: {f_str} | Relevance: {r_str} | Recall@k: {s['retrieval_recall']:.2f} | Latency: {sample_eval['latency_ms']}ms"
+            )
 
-        # Brief pause between samples to respect free-tier RPM limits
         await asyncio.sleep(2.0)
 
-    # Compute aggregates
     total = len(results)
     if total == 0:
         print("No evaluation samples completed.")
         return 1
 
-    avg_faithfulness = sum(r["scores"]["faithfulness"] for r in results) / total
-    avg_relevance = sum(r["scores"]["answer_relevance"] for r in results) / total
-    avg_context_rel = sum(r["scores"]["context_relevance"] for r in results) / total
-    avg_fact_recall = sum(r["scores"]["fact_recall"] for r in results) / total
+    avg_faithfulness = _mean_valid([r["scores"]["faithfulness"] for r in results])
+    avg_relevance = _mean_valid([r["scores"]["answer_relevance"] for r in results])
+    avg_context_rel = _mean_valid([r["scores"]["context_relevance"] for r in results])
+    avg_fact_recall = _mean_valid([r["scores"]["fact_recall"] for r in results])
+    avg_retrieval_recall = _mean_valid([r["scores"]["retrieval_recall"] for r in results])
     crag_accuracy = sum(1 for r in results if r["crag_correct"]) / total
     avg_latency = sum(r["latency_ms"] for r in results) / total
+    judge_error_count = sum(len(r.get("judge_errors", [])) for r in results)
 
     composite_score = (avg_faithfulness + avg_relevance + avg_context_rel) / 3.0
 
+    # Normalize None scores to 0.0 only in UI-facing display? Keep exact values + error count
     report = {
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
+        "mode": mode,
         "sample_count": total,
+        "judge_error_count": judge_error_count,
         "fail_under_threshold": fail_under,
-        "passed": composite_score >= fail_under,
+        "passed": composite_score >= fail_under and judge_error_count == 0,
         "metrics": {
             "composite_score": round(composite_score, 3),
             "avg_faithfulness": round(avg_faithfulness, 3),
             "avg_answer_relevance": round(avg_relevance, 3),
             "avg_context_relevance": round(avg_context_rel, 3),
             "avg_fact_recall": round(avg_fact_recall, 3),
+            "avg_retrieval_recall": round(avg_retrieval_recall, 3),
             "crag_accuracy": round(crag_accuracy, 3),
-            "avg_latency_ms": round(avg_latency, 1)
+            "avg_latency_ms": round(avg_latency, 1),
         },
-        "results": results
+        "results": results,
     }
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -189,26 +418,27 @@ async def run_evaluation(dataset_path: Path, sample_size: Optional[int] = None, 
     with open(report_file, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
 
-    print(f"\n--------------------------------------------------------")
-    print(f"  EVALUATION SUMMARY & CI METRICS")
-    print(f"--------------------------------------------------------")
+    print("\n--------------------------------------------------------")
+    print(f"  EVALUATION SUMMARY & CI METRICS ({mode.upper()})")
+    print("--------------------------------------------------------")
     print(f"• Total Benchmark Tests : {total}")
     print(f"• Composite Quality     : {composite_score:.3f} (Threshold: {fail_under})")
     print(f"• Faithfulness (Grounded): {avg_faithfulness:.3f}")
     print(f"• Answer Relevance      : {avg_relevance:.3f}")
     print(f"• Context Relevance     : {avg_context_rel:.3f}")
+    print(f"• Retrieval Recall@k    : {avg_retrieval_recall:.3f}")
     print(f"• Fact Recall           : {avg_fact_recall:.3f}")
     print(f"• CRAG Routing Accuracy : {crag_accuracy * 100:.1f}%")
+    print(f"• Judge Errors          : {judge_error_count}")
     print(f"• Average Latency       : {avg_latency:.1f} ms")
-    print(f"--------------------------------------------------------")
+    print("--------------------------------------------------------")
     print(f"Report saved to: {report_file}")
 
-    if composite_score >= fail_under:
+    if report["passed"]:
         print(f" Result: PASSED (Quality meets or exceeds {fail_under})")
         return 0
-    else:
-        print(f" Result: FAILED (Quality {composite_score:.3f} below threshold {fail_under})")
-        return 1
+    print(f" Result: FAILED (Quality {composite_score:.3f}, Judge Errors: {judge_error_count})")
+    return 1
 
 
 def main():
@@ -216,9 +446,10 @@ def main():
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="Path to golden dataset JSON")
     parser.add_argument("--sample-size", type=int, default=None, help="Limit number of test samples to run")
     parser.add_argument("--fail-under", type=float, default=0.75, help="Composite metric threshold to pass CI")
+    parser.add_argument("--mode", choices=["e2e", "oracle"], default="e2e", help="e2e tests real hybrid retrieval + reranking; oracle injects gold context")
     args = parser.parse_args()
 
-    exit_code = asyncio.run(run_evaluation(args.dataset, args.sample_size, args.fail_under))
+    exit_code = asyncio.run(run_evaluation(args.dataset, args.sample_size, args.fail_under, mode=args.mode))
     sys.exit(exit_code)
 
 

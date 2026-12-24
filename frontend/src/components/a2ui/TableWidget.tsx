@@ -11,10 +11,16 @@ export const TableWidget: React.FC<TableWidgetProps> = ({ title, headers = [], r
   const [copied, setCopied] = useState(false);
   const [filter, setFilter] = useState('');
 
+  const sanitizeExportCell = (cell: string | number): string => {
+    const str = String(cell ?? '').replace(/[\t\r\n]+/g, ' ');
+    // Neutralize spreadsheet formula injection (=, +, -, @) even after leading whitespace
+    return /^\s*[=+\-@]/.test(str) ? `'${str}` : str;
+  };
+
   const handleCopy = () => {
     const csv = [
-      headers.join('\t'),
-      ...rows.map(r => r.join('\t'))
+      headers.map(sanitizeExportCell).join('\t'),
+      ...rows.map((r) => r.map(sanitizeExportCell).join('\t')),
     ].join('\n');
     navigator.clipboard.writeText(csv);
     setCopied(true);

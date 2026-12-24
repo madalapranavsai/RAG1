@@ -36,9 +36,10 @@ export const Usage: React.FC = () => {
   const docs = metrics?.total_documents ?? 0;
   const chunks = metrics?.total_chunks ?? 0;
 
-  // Free Tier Quotas
-  const maxDocs = 50;
-  const maxTokens = 500000;
+  // Workspace Quotas (sourced from backend limits with safe defaults)
+  const maxDocs = stats?.limits?.max_documents ?? 50;
+  const maxChunks = stats?.limits?.max_chunks ?? 2500;
+  const maxTokens = stats?.limits?.max_tokens ?? 500000;
 
   return (
     <div className="p-6 md:p-10 space-y-6 max-w-6xl mx-auto">
@@ -75,7 +76,7 @@ export const Usage: React.FC = () => {
             />
           </div>
           <p className="text-[11px] text-[#78716c]">
-            {maxDocs - docs} document slots remaining in tier.
+            {Math.max(0, maxDocs - docs)} document slots remaining in tier.
           </p>
         </div>
 
@@ -111,7 +112,7 @@ export const Usage: React.FC = () => {
           <div className="h-1.5 w-full rounded-full bg-[#e5e3dc] overflow-hidden">
             <div
               className="h-full bg-[#1c1917] transition-all"
-              style={{ width: `${Math.min(100, (chunks / 2500) * 100)}%` }}
+              style={{ width: `${Math.min(100, (chunks / maxChunks) * 100)}%` }}
             />
           </div>
           <p className="text-[11px] text-[#78716c]">

@@ -1,11 +1,66 @@
 import json
 import logging
-from typing import Dict, Any, List
+import re
+from typing import Dict, Any, List, Optional
+from pydantic import BaseModel, Field
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+class FaithfulnessJudgment(BaseModel):
+    score: float = Field(ge=0.0, le=1.0)
+    reasoning: str = ""
+    unsupported_claims: List[str] = Field(default_factory=list)
+
+
+class RelevanceJudgment(BaseModel):
+    score: float = Field(ge=0.0, le=1.0)
+    reasoning: str = ""
+
+
+def _extract_content_str(val: Any) -> str:
+    if isinstance(val, str):
+        return val
+    if isinstance(val, list):
+        parts: List[str] = []
+        for p in val:
+            if isinstance(p, dict) and "text" in p:
+                parts.append(str(p["text"]))
+            else:
+                parts.append(str(p))
+        return "\n".join(parts)
+    return str(val) if val is not None else ""
+
+
+def _parse_json_object(raw: str) -> Dict[str, Any]:
+    cleaned = raw.strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    if cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    cleaned = cleaned.strip()
+    try:
+        parsed = json.loads(cleaned, strict=False)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        pass
+    match = re.search(r"\{[\s\S]*\}", cleaned)
+    if match:
+        parsed = json.loads(match.group(0), strict=False)
+        if isinstance(parsed, dict):
+            return parsed
+    raise ValueError("Judge response did not contain a valid JSON object.")
+
+
+def _clamp_score(val: Any) -> float:
+    return max(0.0, min(1.0, float(val)))
 
 
 def get_eval_llm() -> ChatGoogleGenerativeAI:
@@ -21,48 +76,57 @@ async def evaluate_faithfulness(question: str, context: List[str], answer: str) 
     """
     RAG Triad Metric 1: Faithfulness / Groundedness.
     Verifies that all factual claims in the generated response are strictly grounded in the context.
+    Returns score=None on judge errors rather than silently inflating scores.
     """
     llm = get_eval_llm()
-    context_str = "\n\n".join(context)
+    context_str = "\n\n".join(context) if context else "No context retrieved."
 
     system_prompt = (
         "You are an impartial, strict RAG evaluation judge. Your task is to evaluate the Faithfulness "
         "(groundedness) of an AI assistant's answer relative to the provided context documents.\n"
         "Check if every single factual claim in the answer is backed by the context.\n"
-        "If the answer states that context doesn't contain information and that is true, score 1.0.\n"
-        "Return ONLY a valid JSON object in this exact format:\n"
-        "{\n"
-        '  "score": 0.0 to 1.0,\n'
-        '  "reasoning": "brief explanation",\n'
-        '  "unsupported_claims": ["list", "of", "claims"]\n'
-        "}"
+        "If the answer correctly states that context does not contain enough information, score 1.0.\n"
+        'Return JSON: {"score": 0.0..1.0, "reasoning": "...", "unsupported_claims": [...]}'
     )
 
     user_prompt = (
         f"QUESTION: {question}\n\n"
         f"CONTEXT DOCUMENTS:\n{context_str}\n\n"
         f"ASSISTANT ANSWER:\n{answer}\n\n"
-        "Evaluate faithfulness (0.0 to 1.0) and return JSON:"
+        "Evaluate faithfulness (0.0 to 1.0):"
     )
 
+    messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
     try:
-        resp = await llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)])
-        content = resp.content.strip()
-        if content.startswith("```json"):
-            content = content[7:]
-        if content.startswith("```"):
-            content = content[3:]
-        if content.endswith("```"):
-            content = content[:-3]
-        result = json.loads(content.strip(), strict=False)
+        try:
+            structured = llm.with_structured_output(FaithfulnessJudgment)
+            res = await structured.ainvoke(messages)
+            if isinstance(res, FaithfulnessJudgment):
+                return {
+                    "score": _clamp_score(res.score),
+                    "reasoning": res.reasoning,
+                    "unsupported_claims": res.unsupported_claims,
+                    "error": None,
+                }
+        except Exception:
+            pass
+
+        resp = await llm.ainvoke(messages)
+        result = _parse_json_object(_extract_content_str(getattr(resp, "content", resp)))
         return {
-            "score": float(result.get("score", 1.0)),
-            "reasoning": result.get("reasoning", ""),
-            "unsupported_claims": result.get("unsupported_claims", [])
+            "score": _clamp_score(result["score"]),
+            "reasoning": str(result.get("reasoning", "")),
+            "unsupported_claims": list(result.get("unsupported_claims", [])),
+            "error": None,
         }
     except Exception as e:
         logger.warning(f"Faithfulness evaluation error: {e}")
-        return {"score": 1.0, "reasoning": f"Eval fallback: {e}", "unsupported_claims": []}
+        return {
+            "score": None,
+            "reasoning": f"Judge error: {e}",
+            "unsupported_claims": [],
+            "error": str(e),
+        }
 
 
 async def evaluate_answer_relevance(question: str, ground_truth: str, answer: str) -> Dict[str, Any]:
@@ -75,80 +139,89 @@ async def evaluate_answer_relevance(question: str, ground_truth: str, answer: st
     system_prompt = (
         "You are an impartial RAG evaluation judge. Your task is to evaluate Answer Relevance and Completeness.\n"
         "Compare the assistant's answer against the target question and reference ground truth answer.\n"
-        "Return ONLY a valid JSON object in this exact format:\n"
-        "{\n"
-        '  "score": 0.0 to 1.0,\n'
-        '  "reasoning": "brief explanation"\n'
-        "}"
+        'Return JSON: {"score": 0.0..1.0, "reasoning": "..."}'
     )
 
     user_prompt = (
         f"USER QUESTION: {question}\n\n"
         f"GROUND TRUTH REFERENCE: {ground_truth}\n\n"
         f"GENERATED ANSWER: {answer}\n\n"
-        "Evaluate answer relevance (0.0 to 1.0) and return JSON:"
+        "Evaluate answer relevance (0.0 to 1.0):"
     )
 
+    messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
     try:
-        resp = await llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)])
-        content = resp.content.strip()
-        if content.startswith("```json"):
-            content = content[7:]
-        if content.startswith("```"):
-            content = content[3:]
-        if content.endswith("```"):
-            content = content[:-3]
-        result = json.loads(content.strip(), strict=False)
+        try:
+            structured = llm.with_structured_output(RelevanceJudgment)
+            res = await structured.ainvoke(messages)
+            if isinstance(res, RelevanceJudgment):
+                return {
+                    "score": _clamp_score(res.score),
+                    "reasoning": res.reasoning,
+                    "error": None,
+                }
+        except Exception:
+            pass
+
+        resp = await llm.ainvoke(messages)
+        result = _parse_json_object(_extract_content_str(getattr(resp, "content", resp)))
         return {
-            "score": float(result.get("score", 1.0)),
-            "reasoning": result.get("reasoning", "")
+            "score": _clamp_score(result["score"]),
+            "reasoning": str(result.get("reasoning", "")),
+            "error": None,
         }
     except Exception as e:
         logger.warning(f"Relevance evaluation error: {e}")
-        return {"score": 1.0, "reasoning": f"Eval fallback: {e}"}
+        return {"score": None, "reasoning": f"Judge error: {e}", "error": str(e)}
 
 
 async def evaluate_context_relevance(question: str, context: List[str]) -> Dict[str, Any]:
     """
     RAG Triad Metric 3: Context Relevance / Retrieval Precision.
-    Measures whether the retrieved context passages contain the necessary information to answer the question.
+    Measures what fraction of the retrieved context is relevant and useful for answering the question.
     """
+    if not context:
+        return {"score": 0.0, "reasoning": "No context passages were retrieved.", "error": None}
+
     llm = get_eval_llm()
     context_str = "\n\n".join(context)
 
     system_prompt = (
         "You are an impartial RAG retrieval judge. Your task is to score Context Relevance (Retrieval Precision).\n"
         "Determine what fraction of the retrieved context is relevant and useful for answering the question.\n"
-        "Return ONLY a valid JSON object in this exact format:\n"
-        "{\n"
-        '  "score": 0.0 to 1.0,\n'
-        '  "reasoning": "brief explanation"\n'
-        "}"
+        'Return JSON: {"score": 0.0..1.0, "reasoning": "..."}'
     )
 
     user_prompt = (
         f"QUESTION: {question}\n\n"
         f"RETRIEVED CONTEXT:\n{context_str}\n\n"
-        "Evaluate context relevance (0.0 to 1.0) and return JSON:"
+        "Evaluate context relevance (0.0 to 1.0):"
     )
 
+    messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
     try:
-        resp = await llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)])
-        content = resp.content.strip()
-        if content.startswith("```json"):
-            content = content[7:]
-        if content.startswith("```"):
-            content = content[3:]
-        if content.endswith("```"):
-            content = content[:-3]
-        result = json.loads(content.strip(), strict=False)
+        try:
+            structured = llm.with_structured_output(RelevanceJudgment)
+            res = await structured.ainvoke(messages)
+            if isinstance(res, RelevanceJudgment):
+                return {
+                    "score": _clamp_score(res.score),
+                    "reasoning": res.reasoning,
+                    "error": None,
+                }
+        except Exception:
+            pass
+
+        resp = await llm.ainvoke(messages)
+        result = _parse_json_object(_extract_content_str(getattr(resp, "content", resp)))
         return {
-            "score": float(result.get("score", 1.0)),
-            "reasoning": result.get("reasoning", "")
+            "score": _clamp_score(result["score"]),
+            "reasoning": str(result.get("reasoning", "")),
+            "error": None,
         }
     except Exception as e:
         logger.warning(f"Context relevance evaluation error: {e}")
-        return {"score": 1.0, "reasoning": f"Eval fallback: {e}"}
+        return {"score": None, "reasoning": f"Judge error: {e}", "error": str(e)}
 
 
 def evaluate_fact_recall(key_facts: List[str], answer: str) -> float:

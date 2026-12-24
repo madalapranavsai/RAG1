@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Ensure .env is loaded into os.environ
 load_dotenv()
 
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -25,8 +26,27 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
 
     # Embeddings
-    # 'local' uses FastEmbed / MiniLM (384 dim, 100% free), 'gemini' uses Google text-embedding-004 (768 dim)
+    # 'local' uses FastEmbed (384-dim: sentence-transformers/all-MiniLM-L6-v2 or BAAI/bge-small-en-v1.5)
+    # 'gemini' uses Google text-embedding-004 (768-dim)
     EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "local")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+
+    # Chunking & Retrieval Tuning
+    # 900 chars (~180-225 tokens) fits safely inside all-MiniLM-L6-v2's 256-token window with zero truncation
+    CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "900"))
+    CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "180"))
+    RETRIEVAL_CANDIDATE_K: int = int(os.getenv("RETRIEVAL_CANDIDATE_K", "15"))
+    RETRIEVAL_FINAL_K: int = int(os.getenv("RETRIEVAL_FINAL_K", "5"))
+
+    # Local Cross-Encoder Reranker (FastEmbed ONNX, ~80MB)
+    ENABLE_RERANKER: bool = os.getenv("ENABLE_RERANKER", "true").lower() not in ("0", "false", "no")
+    RERANKER_MODEL: str = os.getenv("RERANKER_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2")
+
+    # Workspace Free-Tier Quotas & Rate Limits
+    MAX_DOCUMENTS: int = int(os.getenv("MAX_DOCUMENTS", "50"))
+    MAX_CHUNKS: int = int(os.getenv("MAX_CHUNKS", "2500"))
+    MAX_TOKENS: int = int(os.getenv("MAX_TOKENS", "500000"))
+    ENFORCE_QUOTAS: bool = os.getenv("ENFORCE_QUOTAS", "true").lower() not in ("0", "false", "no")
+
 
 settings = Settings()

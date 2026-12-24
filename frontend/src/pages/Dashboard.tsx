@@ -221,10 +221,22 @@ export const Dashboard: React.FC = () => {
                         {doc.total_chunks}
                       </td>
                       <td className="px-5 py-3">
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#f0fdf4] text-[#166534] border border-[#bbf7d0]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                          {doc.status}
-                        </span>
+                        {doc.status === 'failed' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#fef2f2] text-[#991b1b] border border-[#fecaca]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#dc2626]" />
+                            failed
+                          </span>
+                        ) : doc.status === 'processing' || doc.status === 'uploaded' ? (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#fffbeb] text-[#92400e] border border-[#fde68a]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#d97706] animate-pulse" />
+                            {doc.status}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#f0fdf4] text-[#166534] border border-[#bbf7d0]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                            {doc.status}
+                          </span>
+                        )}
                       </td>
                       <td className="px-5 py-3 text-[#78716c] text-[11px] font-mono">
                         {new Date(doc.created_at).toLocaleDateString()}

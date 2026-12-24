@@ -10,7 +10,7 @@ interface MermaidWidgetProps {
 mermaid.initialize({
   startOnLoad: false,
   theme: 'neutral',
-  securityLevel: 'loose',
+  securityLevel: 'strict',
   themeVariables: {
     darkMode: false,
     background: '#faf9f5',
@@ -22,6 +22,58 @@ mermaid.initialize({
     tertiaryColor: '#faf9f5',
   },
 });
+
+const FORBIDDEN_SVG_TAGS = new Set([
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'link',
+  'meta',
+  'base',
+  'form',
+]);
+
+const UNSAFE_URL_SCHEME = /^\s*(javascript|vbscript|data\s*:\s*text\/html)/i;
+
+/**
+ * Deterministic DOM-based SVG sanitizer applied after Mermaid strict rendering
+ * to prevent stored/indirect-prompt-injection XSS via diagram markup.
+ */
+function sanitizeMermaidSvg(rawSvg: string): string {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawSvg, 'image/svg+xml');
+  const root = doc.documentElement;
+  if (!root || root.tagName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) {
+    return '';
+  }
+
+  const walk = (el: Element) => {
+    const children = Array.from(el.children);
+    for (const child of children) {
+      if (FORBIDDEN_SVG_TAGS.has(child.tagName.toLowerCase())) {
+        child.remove();
+        continue;
+      }
+      walk(child);
+    }
+
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value;
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      if ((name === 'href' || name === 'xlink:href' || name === 'src' || name === 'action') && UNSAFE_URL_SCHEME.test(val)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  };
+
+  walk(root);
+  return new XMLSerializer().serializeToString(root);
+}
 
 export const MermaidWidget: React.FC<MermaidWidgetProps> = ({ title, definition = '' }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -36,9 +88,14 @@ export const MermaidWidget: React.FC<MermaidWidgetProps> = ({ title, definition 
       try {
         setError(null);
         const uniqueId = `mermaid-${Math.random().toString(36).substring(2, 9)}`;
-        const { svg } = await mermaid.render(uniqueId, definition.trim());
+        const { svg: rendered } = await mermaid.render(uniqueId, definition.trim());
+        const cleanSvg = sanitizeMermaidSvg(rendered);
         if (isMounted) {
-          setSvg(svg);
+          if (!cleanSvg) {
+            setError('Diagram SVG failed security sanitization.');
+          } else {
+            setSvg(cleanSvg);
+          }
         }
       } catch (err: any) {
         if (isMounted) {

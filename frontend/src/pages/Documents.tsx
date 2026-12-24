@@ -24,6 +24,9 @@ export const Documents: React.FC = () => {
   const [sandboxQuery, setSandboxQuery] = useState('');
   const [matchThreshold, setMatchThreshold] = useState(0.15);
   const [matchCount, setMatchCount] = useState(4);
+  const [useReranker, setUseReranker] = useState(true);
+  const [sandboxMode, setSandboxMode] = useState<string | null>(null);
+  const [sandboxReranked, setSandboxReranked] = useState(false);
   const [sandboxResults, setSandboxResults] = useState<ChunkMatch[]>([]);
   const [sandboxLoading, setSandboxLoading] = useState(false);
   const [sandboxSearched, setSandboxSearched] = useState(false);
@@ -49,6 +52,20 @@ export const Documents: React.FC = () => {
     loadDocuments();
   }, []);
 
+  // Poll while any document is still being uploaded or indexed in the background
+  useEffect(() => {
+    const hasPending = documents.some(
+      (d) => d?.status === 'uploaded' || d?.status === 'processing'
+    );
+    if (!hasPending) return;
+
+    const timer = window.setInterval(() => {
+      loadDocuments();
+    }, 2500);
+
+    return () => window.clearInterval(timer);
+  }, [documents]);
+
   const handleFileUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
@@ -59,7 +76,7 @@ export const Documents: React.FC = () => {
     try {
       const res = await api.documents.upload(file);
       setUploadMessage(
-        `Successfully indexed "${file.name}" into ${res.chunks_created} vector chunks!`
+        `Uploaded "${res.title || file.name}" — extracting text and generating vector chunks in the background.`
       );
       await loadDocuments();
     } catch (err: any) {
@@ -89,8 +106,10 @@ export const Documents: React.FC = () => {
     setSandboxLoading(true);
     setSandboxSearched(true);
     try {
-      const res = await api.documents.search(sandboxQuery, matchThreshold, matchCount);
+      const res = await api.documents.search(sandboxQuery, matchThreshold, matchCount, useReranker);
       setSandboxResults(res.matches || []);
+      setSandboxMode(res.retrieval_mode || 'vector');
+      setSandboxReranked(Boolean(res.reranked));
     } catch (err: any) {
       alert(`Search failed: ${err?.message}`);
     } finally {
@@ -336,10 +355,32 @@ export const Documents: React.FC = () => {
                             </span>
                           </td>
                           <td className="px-5 py-3">
-                            <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#15803d] bg-[#f0fdf4] border border-[#bbf7d0] px-2 py-0.5 rounded">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" />
-                              {doc.status || 'ready'}
-                            </span>
+                            {doc.status === 'failed' ? (
+                              <div className="space-y-1">
+                                <span
+                                  title={doc.error_message || 'Document processing failed'}
+                                  className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#991b1b] bg-[#fef2f2] border border-[#fecaca] px-2 py-0.5 rounded"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#dc2626]" />
+                                  failed
+                                </span>
+                                {doc.error_message && (
+                                  <p className="text-[10px] text-[#991b1b] max-w-[200px] truncate" title={doc.error_message}>
+                                    {doc.error_message}
+                                  </p>
+                                )}
+                              </div>
+                            ) : doc.status === 'processing' || doc.status === 'uploaded' ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#92400e] bg-[#fffbeb] border border-[#fde68a] px-2 py-0.5 rounded">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#d97706] animate-pulse" />
+                                {doc.status}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#15803d] bg-[#f0fdf4] border border-[#bbf7d0] px-2 py-0.5 rounded">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" />
+                                {doc.status || 'ready'}
+                              </span>
+                            )}
                           </td>
                           <td className="px-5 py-3 text-[#78716c] text-[11px] font-mono">
                             {displayDate}
@@ -426,14 +467,26 @@ export const Documents: React.FC = () => {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={sandboxLoading}
-                className="flex items-center gap-2 rounded-lg bg-[#1c1917] hover:bg-[#27272a] text-white font-medium px-4 py-2 text-xs shadow-xs transition-all interactive-press disabled:opacity-60"
-              >
-                <Search className="w-3.5 h-3.5" />
-                <span>{sandboxLoading ? 'Executing Cosine Search...' : 'Execute Vector Match'}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-[#44403c] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={useReranker}
+                    onChange={(e) => setUseReranker(e.target.checked)}
+                    className="rounded border-[#d6d3cd] accent-[#1c1917]"
+                  />
+                  <span>Enable Cross-Encoder Reranking (MiniLM-L-6)</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={sandboxLoading}
+                  className="flex items-center gap-2 rounded-lg bg-[#1c1917] hover:bg-[#27272a] text-white font-medium px-4 py-2 text-xs shadow-xs transition-all interactive-press disabled:opacity-60"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>{sandboxLoading ? 'Executing Hybrid Search...' : 'Execute Hybrid Match'}</span>
+                </button>
+              </div>
             </form>
           </div>
 
@@ -441,8 +494,14 @@ export const Documents: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-[#e5e3dc] pb-2">
               <h3 className="font-mono text-[10px] uppercase tracking-wider text-[#78716c]">
-                RETRIEVED VECTOR CANDIDATES ({sandboxResults.length})
+                RETRIEVED CANDIDATES ({sandboxResults.length})
               </h3>
+              {sandboxMode && (
+                <span className="stamp-badge font-mono text-[9px] uppercase">
+                  {sandboxMode === 'hybrid' ? 'HYBRID RRF' : 'DENSE VECTOR'}
+                  {sandboxReranked ? ' + RERANKED' : ''}
+                </span>
+              )}
             </div>
 
             {sandboxSearched && sandboxResults.length === 0 && (
@@ -457,19 +516,24 @@ export const Documents: React.FC = () => {
                 key={match.id || idx}
                 className="paper-sheet rounded-xl p-5 border border-[#e5e3dc] space-y-3"
               >
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-xs flex-wrap gap-2">
                   <div className="flex items-center gap-2 font-medium text-[#1c1917]">
                     <FileText className="w-4 h-4 text-[#78716c]" />
                     <span>{match.document_title || 'Workspace Document'}</span>
-                    {match.source_page && (
+                    {(match.source_label || match.source_page) && (
                       <span className="stamp-badge">
-                        Page {match.source_page}
+                        {match.source_label || `Page ${match.source_page}`}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
+                    {match.rerank_confidence != null && (
+                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#1c1917] text-white num-tabular">
+                        {Math.round(match.rerank_confidence * 100)}% RERANK
+                      </span>
+                    )}
                     <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#f4f3ee] text-[#1c1917] border border-[#e5e3dc] num-tabular">
-                      {Math.round(match.similarity * 100)}% SIMILARITY
+                      {Math.round(match.similarity * 100)}% COSINE
                     </span>
                     <span className="font-mono text-[10px] text-[#78716c]">RANK №{idx + 1}</span>
                   </div>
