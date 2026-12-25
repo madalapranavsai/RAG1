@@ -23,3 +23,5 @@ services:
         value: local
       - key: ENABLE_RERANKER
         value: "true"
+      - key: PREWARM_LOCAL_MODELS
+        value: "true"

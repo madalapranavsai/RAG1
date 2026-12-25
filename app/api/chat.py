@@ -232,6 +232,7 @@ def _execute_chat_turn_sync(
         ),
         "follow_up_questions": final_state.get("follow_up_questions", []),
         "a2ui_payload": final_state.get("a2ui_payload"),
+        "a2ui_payloads": final_state.get("a2ui_payloads", []),
         "crag_status": final_state.get("crag_status"),
     }
 

@@ -24,12 +24,15 @@ class Settings(BaseSettings):
     # Google Gemini Settings
     GOOGLE_API_KEY: Optional[str] = os.getenv("GOOGLE_API_KEY", os.getenv("GEMINI_API_KEY", ""))
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    EVAL_GEMINI_MODEL: Optional[str] = os.getenv("EVAL_GEMINI_MODEL") or None
 
     # Embeddings
     # 'local' uses FastEmbed (384-dim: sentence-transformers/all-MiniLM-L6-v2 or BAAI/bge-small-en-v1.5)
     # 'gemini' uses Google text-embedding-004 (768-dim)
     EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "local")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+    EMBEDDING_DIM: int = int(os.getenv("EMBEDDING_DIM", "384"))
+    EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "32"))
 
     # Chunking & Retrieval Tuning
     # 900 chars (~180-225 tokens) fits safely inside all-MiniLM-L6-v2's 256-token window with zero truncation
@@ -38,9 +41,17 @@ class Settings(BaseSettings):
     RETRIEVAL_CANDIDATE_K: int = int(os.getenv("RETRIEVAL_CANDIDATE_K", "15"))
     RETRIEVAL_FINAL_K: int = int(os.getenv("RETRIEVAL_FINAL_K", "5"))
 
+    # Generation History Bounds
+    MAX_GENERATION_HISTORY_TURNS: int = int(os.getenv("MAX_GENERATION_HISTORY_TURNS", "10"))
+    MAX_GENERATION_HISTORY_CHARS: int = int(os.getenv("MAX_GENERATION_HISTORY_CHARS", "12000"))
+
     # Local Cross-Encoder Reranker (FastEmbed ONNX, ~80MB)
     ENABLE_RERANKER: bool = os.getenv("ENABLE_RERANKER", "true").lower() not in ("0", "false", "no")
     RERANKER_MODEL: str = os.getenv("RERANKER_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2")
+    # Skip redundant LLM document grading when cross-encoder confidence is high
+    RERANK_FAST_PASS_THRESHOLD: float = float(os.getenv("RERANK_FAST_PASS_THRESHOLD", "0.80"))
+    RERANK_FAST_PASS_KEEP_MIN: float = float(os.getenv("RERANK_FAST_PASS_KEEP_MIN", "0.35"))
+    PREWARM_LOCAL_MODELS: bool = os.getenv("PREWARM_LOCAL_MODELS", "false").lower() in ("1", "true", "yes")
 
     # Workspace Free-Tier Quotas & Rate Limits
     MAX_DOCUMENTS: int = int(os.getenv("MAX_DOCUMENTS", "50"))

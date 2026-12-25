@@ -209,7 +209,7 @@ export const Documents: React.FC = () => {
               ref={fileInputRef}
               onChange={(e) => handleFileUpload(e.target.files)}
               className="hidden"
-              accept=".pdf,.docx,.xlsx,.xls,.pptx,.csv,.txt,.md,.json,.html,.htm"
+              accept=".pdf,.docx,.xlsx,.pptx,.csv,.txt,.md,.json,.html,.htm"
             />
             <div className={`flex h-12 w-12 items-center justify-center rounded-lg border transition-all mb-3.5 ${
               isDragging

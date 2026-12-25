@@ -26,7 +26,6 @@ EXTENSION_MIME_MAP = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ".xls": "application/vnd.ms-excel",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ".csv": "text/csv",
     ".txt": "text/plain",
@@ -243,7 +242,7 @@ async def upload_document(
     if not matched_ext:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported format. Accepted: PDF, DOCX, XLSX, PPTX, CSV, TXT, MD, JSON, HTML.",
+            detail="Unsupported format. Accepted: PDF, DOCX, XLSX, PPTX, CSV, TXT, MD, JSON, HTML (legacy .xls not supported).",
         )
 
     # Stream-read in bounded chunks so oversized uploads fail fast without OOM

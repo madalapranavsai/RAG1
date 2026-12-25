@@ -48,8 +48,9 @@ def search_workspace_chunks_with_meta(
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """
     Executes workspace-scoped Hybrid Search (pgvector cosine + Postgres FTS via RRF)
-    with automatic graceful fallback to dense vector search, followed by local
-    cross-encoder reranking.
+    returning document_title directly from SQL (zero extra DB round-trip when migrated),
+    with SQL-side document_ids filtering, blended lexical fallback sorting, and local
+    ONNX cross-encoder reranking.
     """
     global _hybrid_rpc_retry_after
 
@@ -65,7 +66,6 @@ def search_workspace_chunks_with_meta(
     supabase = get_admin_client()
     query_embedding = generate_embedding(cleaned_query)
 
-    # Fetch broader candidate pool when reranking is active
     rerank_active = bool(use_reranker and settings.ENABLE_RERANKER)
     candidate_k = max(match_count, settings.RETRIEVAL_CANDIDATE_K) if rerank_active else match_count
 
@@ -93,20 +93,42 @@ def search_workspace_chunks_with_meta(
             _hybrid_rpc_retry_after = time.monotonic() + 60.0
 
     if not used_hybrid:
-        rpc_resp = supabase.rpc(
-            "match_chunks",
-            {
-                "query_embedding": query_embedding,
-                "match_threshold": match_threshold,
-                "match_count": candidate_k,
-                "filter_workspace_id": workspace_id,
-            },
-        ).execute()
-        if isinstance(rpc_resp.data, list):
-            raw_matches = [m for m in rpc_resp.data if isinstance(m, dict)]
+        # Try SQL-side filter_document_ids first; fall back to wider candidate pool if legacy 4-arg RPC is installed
+        used_sql_doc_filter = False
         if document_ids:
-            allowed_docs = set(document_ids)
-            raw_matches = [m for m in raw_matches if str(m.get("document_id")) in allowed_docs]
+            try:
+                rpc_resp = supabase.rpc(
+                    "match_chunks",
+                    {
+                        "query_embedding": query_embedding,
+                        "match_threshold": match_threshold,
+                        "match_count": candidate_k,
+                        "filter_workspace_id": workspace_id,
+                        "filter_document_ids": document_ids,
+                    },
+                ).execute()
+                if isinstance(rpc_resp.data, list):
+                    raw_matches = [m for m in rpc_resp.data if isinstance(m, dict)]
+                    used_sql_doc_filter = True
+            except Exception:
+                used_sql_doc_filter = False
+
+        if not used_sql_doc_filter:
+            fallback_k = min(max(candidate_k * 4, 40), 50) if document_ids else candidate_k
+            rpc_resp = supabase.rpc(
+                "match_chunks",
+                {
+                    "query_embedding": query_embedding,
+                    "match_threshold": match_threshold,
+                    "match_count": fallback_k,
+                    "filter_workspace_id": workspace_id,
+                },
+            ).execute()
+            if isinstance(rpc_resp.data, list):
+                raw_matches = [m for m in rpc_resp.data if isinstance(m, dict)]
+            if document_ids:
+                allowed_docs = set(document_ids)
+                raw_matches = [m for m in raw_matches if str(m.get("document_id")) in allowed_docs]
 
     meta["retrieval_mode"] = "hybrid" if used_hybrid else "vector"
     meta["candidates_fetched"] = len(raw_matches)
@@ -114,15 +136,21 @@ def search_workspace_chunks_with_meta(
     if not raw_matches:
         return [], meta
 
-    # Fetch workspace-scoped document titles
-    doc_ids = list({str(m["document_id"]) for m in raw_matches if m.get("document_id")})
+    # Only execute fallback documents title query if the SQL RPC did not already return document_title
+    missing_title_doc_ids = list(
+        {
+            str(m["document_id"])
+            for m in raw_matches
+            if m.get("document_id") and not m.get("document_title")
+        }
+    )
     title_map: Dict[str, str] = {}
-    if doc_ids:
+    if missing_title_doc_ids:
         docs_resp = (
             supabase.table("documents")
             .select("id, title")
             .eq("workspace_id", workspace_id)
-            .in_("id", doc_ids)
+            .in_("id", missing_title_doc_ids)
             .execute()
         )
         raw_docs = docs_resp.data if isinstance(docs_resp.data, list) else []
@@ -135,10 +163,11 @@ def search_workspace_chunks_with_meta(
         doc_id = str(m.get("document_id")) if m.get("document_id") else ""
         content = str(m.get("content", ""))
         sim = float(m.get("similarity", 0.0) or 0.0)
+        doc_title = str(m.get("document_title") or title_map.get(doc_id) or "Unknown Document")
         entry: Dict[str, Any] = {
             "id": str(m.get("id")) if m.get("id") else "",
             "document_id": doc_id,
-            "document_title": title_map.get(doc_id, "Unknown Document"),
+            "document_title": doc_title,
             "content": content,
             "source_page": m.get("source_page"),
             "source_label": m.get("source_label"),
@@ -149,12 +178,16 @@ def search_workspace_chunks_with_meta(
             entry["fts_rank"] = round(float(m.get("fts_rank", 0.0) or 0.0), 4)
             entry["rrf_score"] = round(float(m.get("rrf_score", 0.0) or 0.0), 5)
         else:
-            # Lightweight lexical boost if running before hybrid SQL migration
             lex = _lexical_overlap_score(cleaned_query, content)
             entry["lexical_overlap"] = round(lex, 4)
+            entry["blended_score"] = round(0.75 * sim + 0.25 * lex, 4)
         candidates.append(entry)
 
-    # Apply local cross-encoder reranking over top candidates
+    # In vector-fallback mode, sort by blended dense + lexical overlap score before reranking/slicing
+    if not used_hybrid:
+        candidates.sort(key=lambda c: (c.get("blended_score", 0.0), c.get("similarity", 0.0)), reverse=True)
+        candidates = candidates[:candidate_k]
+
     final_chunks = rerank_chunks(
         cleaned_query,
         candidates,

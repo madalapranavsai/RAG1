@@ -2,8 +2,10 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 from fastapi import FastAPI, Request
@@ -19,10 +21,32 @@ _SAFE_REQUEST_ID_RE = re.compile(r"^[a-zA-Z0-9._-]{1,64}$")
 _STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _IS_PROD = settings.ENVIRONMENT.lower() == "production"
 
+
+def _prewarm_local_models_background() -> None:
+    try:
+        if settings.EMBEDDING_PROVIDER == "local":
+            from app.services.embeddings import get_fastembed_model
+            get_fastembed_model()
+        if settings.ENABLE_RERANKER:
+            from app.services.reranker import get_reranker_model
+            get_reranker_model()
+        logger.info("Pre-warmed local FastEmbed ONNX models.")
+    except Exception as e:
+        logger.warning("Local model prewarm skipped: %s", e)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if settings.PREWARM_LOCAL_MODELS:
+        threading.Thread(target=_prewarm_local_models_background, daemon=True).start()
+    yield
+
+
 app = FastAPI(
     title=settings.APP_NAME,
     description="Multi-Tenant RAG SaaS Platform with LangGraph, LangChain & Google Gemini",
     version="2.0.0",
+    lifespan=_lifespan,
     # Disable interactive OpenAPI docs in production deployments
     docs_url=None if _IS_PROD else "/docs",
     redoc_url=None if _IS_PROD else "/redoc",
